@@ -1,0 +1,25 @@
+{
+  "name": "PEACEVERSE · Interactive Tree of Life Portal",
+  "short_name": "PEACEVERSE Tree",
+  "description": "Multilingual 3D Interactive Tree of Life Portal for PEACEVERSE eTwinning (TR / EN / RO / UK).",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#06151c",
+  "theme_color": "#081b24",
+  "icons": [
+    {
+      "src": "/media/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/media/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
