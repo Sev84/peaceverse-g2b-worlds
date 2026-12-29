@@ -2,6 +2,7 @@ import './style.css';
 import { I18N, pickText } from './i18n.js';
 import { AVATARS, renderAvatarSvg } from './avatars.js';
 import { createTreeScene } from './treeScene.js';
+import { createAmbientAudio } from './audioManager.js';
 import { generateJanuaryScoreCard, generateKindnessPostcard } from './cardCanvas.js';
 import {
   subscribeAuthAndUserData,
@@ -16,7 +17,7 @@ import {
 
 const params = new URLSearchParams(window.location.search);
 const isEmbed = params.get('embed') === '1';
-const initialLang = ['tr', 'en', 'ro', 'uk'].includes(params.get('lang')) ? params.get('lang') : 'tr';
+const initialLang = ['en', 'tr', 'ro', 'uk'].includes(params.get('lang')) ? params.get('lang') : 'en';
 
 const state = {
   lang: initialLang,
@@ -25,6 +26,7 @@ const state = {
   showEntry: true,
   zoomingIn: false,
   sceneMode: 'orbit',
+  sceneReady: false,
   portalData: null,
   apkInfo: null,
   user: null,
@@ -34,6 +36,7 @@ const state = {
   toast: '',
   doveBubble: '',
   doveSpeaking: false,
+  musicState: { playing: false, muted: false, waitingForGesture: false },
   activeBranchId: 'sep-2026',
   rankTab: 'explorers',
   wallFilterPillar: 'all',
@@ -62,12 +65,13 @@ const state = {
 let treeScene = null;
 let toastTimer = null;
 let activeAudio = null;
+const ambientAudio = createAmbientAudio('/media/ambient.mp3');
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 function t() {
-  return I18N[state.lang] || I18N.tr;
+  return I18N[state.lang] || I18N.en;
 }
 
 function getBadgeKey(score) {
@@ -99,16 +103,19 @@ function stopVoice() {
     // Ignore unsupported synthesis
   }
   state.doveSpeaking = false;
+  ambientAudio.setDucked(false);
   renderDoveWidget();
 }
 
 function speakDoveClue(branchId = state.activeBranchId) {
   stopVoice();
+  ambientAudio.unlock();
   const branches = state.portalData?.branches || [];
   const branch = branches.find((b) => b.id === branchId) || branches[0];
   const text = branch ? pickText(branch.doveClue, state.lang) : t().doveWelcome;
   state.doveBubble = text;
   state.doveSpeaking = true;
+  ambientAudio.setDucked(true);
 
   if (branch && !state.explorer.cluesHeard.has(branch.id)) {
     state.explorer.cluesHeard.add(branch.id);
@@ -128,10 +135,12 @@ function speakDoveClue(branchId = state.activeBranchId) {
       utter.rate = 0.98;
       utter.onend = () => {
         state.doveSpeaking = false;
+        ambientAudio.setDucked(false);
         renderDoveWidget();
       };
       utter.onerror = () => {
         state.doveSpeaking = false;
+        ambientAudio.setDucked(false);
         renderDoveWidget();
       };
       window.speechSynthesis.speak(utter);
@@ -144,10 +153,12 @@ function speakDoveClue(branchId = state.activeBranchId) {
     activeAudio = new Audio(branch.audioSrc);
     activeAudio.onended = () => {
       state.doveSpeaking = false;
+      ambientAudio.setDucked(false);
       renderDoveWidget();
     };
     activeAudio.play().catch(() => {
       state.doveSpeaking = false;
+      ambientAudio.setDucked(false);
       renderDoveWidget();
     });
   }
@@ -239,6 +250,7 @@ function handleSceneSelect(target) {
 }
 
 function triggerPosterZoomEnter(savePassport = true) {
+  ambientAudio.unlock();
   if (savePassport) {
     state.explorer.januaryTasks.add('jan-passport');
     if (state.explorer.score === 0) state.explorer.score += 10;
@@ -263,6 +275,7 @@ function buildShell() {
   app.innerHTML = `
     <div id="scene-host"></div>
     <header class="topbar" id="topbar"></header>
+    <div id="scene-loading" class="scene-loader"><span class="scene-loader-spinner"></span><span id="scene-loading-text">${esc(t().sceneLoading)}</span></div>
     <div id="hover-tip" class="hover-tip" hidden></div>
     <div id="walk-pad" class="walk-pad" hidden>
       <div></div><button data-mv="forward">↑</button><div></div>
@@ -283,6 +296,14 @@ function buildShell() {
 
   treeScene = createTreeScene(document.getElementById('scene-host'), {
     onSelect: handleSceneSelect,
+    onAssetsReady: () => {
+      state.sceneReady = true;
+      const el = document.getElementById('scene-loading');
+      if (el) {
+        el.classList.add('hidden');
+        setTimeout(() => el.remove(), 550);
+      }
+    },
     onHover: (label, x, y) => {
       const tip = document.getElementById('hover-tip');
       if (!tip) return;
@@ -297,6 +318,8 @@ function buildShell() {
 
 function renderChrome() {
   const d = t();
+  const loadingText = document.getElementById('scene-loading-text');
+  if (loadingText) loadingText.textContent = d.sceneLoading;
   const topbar = document.getElementById('topbar');
   if (topbar) {
     const navItems = [
@@ -309,6 +332,10 @@ function renderChrome() {
       ['card', d.navCard],
       ['install', d.navInstall]
     ];
+    const ms = state.musicState || { playing: false, muted: false, waitingForGesture: false };
+    const musicCls = ms.playing ? 'active' : ms.waitingForGesture && !ms.muted ? 'waiting' : '';
+    const musicLabel = ms.playing ? d.musicOn : ms.waitingForGesture && !ms.muted ? d.musicReady : d.musicOff;
+    const musicIcon = ms.playing ? '<span class="music-dot"></span>🎵' : ms.waitingForGesture && !ms.muted ? '🎵' : '🔇';
     topbar.innerHTML = `
       <div class="brand">
         <img class="brand-logo" src="/media/project-logo.jpg" alt="PEACEVERSE" />
@@ -325,10 +352,11 @@ function renderChrome() {
           ${renderAvatarSvg(state.explorer.avatarId, 24)}
           <span><strong>${state.explorer.score}</strong> ★ · <strong>${state.explorer.harvestedFruits.size}</strong>/12 🍎</span>
         </button>
+        <button class="music-btn ${musicCls}" id="music-btn" title="${esc(musicLabel)}" aria-pressed="${ms.playing ? 'true' : 'false'}">${musicIcon} <span>${esc(musicLabel)}</span></button>
         <button class="nav-btn" id="notes-btn" title="${esc(d.notesTitle)}">${state.user ? '👤' : '🔐'}</button>
         <select class="lang-select" id="lang-select" aria-label="Language">
-          <option value="tr" ${state.lang === 'tr' ? 'selected' : ''}>TR</option>
           <option value="en" ${state.lang === 'en' ? 'selected' : ''}>EN</option>
+          <option value="tr" ${state.lang === 'tr' ? 'selected' : ''}>TR</option>
           <option value="ro" ${state.lang === 'ro' ? 'selected' : ''}>RO</option>
           <option value="uk" ${state.lang === 'uk' ? 'selected' : ''}>UK</option>
         </select>
@@ -345,6 +373,7 @@ function renderChrome() {
       };
     });
     topbar.querySelector('#score-pill').onclick = () => { state.modal = null; state.view = 'card'; renderChrome(); renderDrawer(); };
+    topbar.querySelector('#music-btn').onclick = () => ambientAudio.toggle();
     topbar.querySelector('#notes-btn').onclick = () => { state.modal = null; state.view = 'notes'; renderChrome(); renderDrawer(); };
     topbar.querySelector('#lang-select').onchange = (e) => {
       state.lang = e.target.value;
@@ -442,8 +471,8 @@ function renderEntryOverlay() {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
             <span class="badge">${esc(d.brandSub)}</span>
             <select class="lang-select" id="entry-lang">
-              <option value="tr" ${state.lang === 'tr' ? 'selected' : ''}>Türkçe</option>
               <option value="en" ${state.lang === 'en' ? 'selected' : ''}>English</option>
+              <option value="tr" ${state.lang === 'tr' ? 'selected' : ''}>Türkçe</option>
               <option value="ro" ${state.lang === 'ro' ? 'selected' : ''}>Română</option>
               <option value="uk" ${state.lang === 'uk' ? 'selected' : ''}>Українська</option>
             </select>
@@ -975,6 +1004,11 @@ function bindDrawerEvents(root, closeAll) {
     state.modal = null; state.view = 'wall'; renderChrome(); renderDrawer();
   });
   root.querySelector('#modal-dove-clue')?.addEventListener('click', () => speakDoveClue(state.modal.id));
+  root.querySelectorAll('audio.audio-el').forEach((el) => {
+    el.addEventListener('play', () => ambientAudio.setDucked(true));
+    el.addEventListener('pause', () => ambientAudio.setDucked(false));
+    el.addEventListener('ended', () => ambientAudio.setDucked(false));
+  });
   root.querySelectorAll('[data-open-fruit]').forEach((b) => {
     b.onclick = () => { state.modal = { kind: 'fruit', id: b.dataset.openFruit }; renderDrawer(); };
   });
@@ -1208,8 +1242,14 @@ async function boot() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => null);
   }
+  ambientAudio.subscribe((ms) => {
+    state.musicState = ms;
+    renderChrome();
+  });
+  state.musicState = ambientAudio.getState();
   buildShell();
   renderChrome();
+  ambientAudio.startAuto();
 
   subscribeAuthAndUserData(({ user, profile, notes }) => {
     state.user = user;

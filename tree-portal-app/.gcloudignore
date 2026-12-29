@@ -12,3 +12,5 @@ node_modules/.cache/
 /firebase-blueprint.json
 /src/
 /vite.config.js
+/dist/media/
+/dist/downloads/

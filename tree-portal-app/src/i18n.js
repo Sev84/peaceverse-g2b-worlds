@@ -32,6 +32,10 @@ export const I18N = {
     doveBtn: 'Güvercin İpucu',
     doveSpeaking: 'Güvercin konuşuyor…',
     doveStop: 'Sesi Durdur',
+    musicOn: 'Müzik Açık',
+    musicOff: 'Müzik Kapalı',
+    musicReady: 'Müzik Hazır',
+    sceneLoading: '3B Botanik Evren Yükleniyor…',
     doveWelcome: 'Merhaba kaşif! Ben PEACEVERSE Barış Güvercini. Ağaçtaki meyvelere tıklayıp puan toplayabilir, dallardan E-Bültenlere ve eTwinning kapısına ışınlanabilirsin!',
     scoreLabel: 'Puan',
     fruitsLabel: 'Meyve',
@@ -188,6 +192,10 @@ export const I18N = {
     doveBtn: 'Dove Clue',
     doveSpeaking: 'Dove speaking…',
     doveStop: 'Stop Voice',
+    musicOn: 'Music On',
+    musicOff: 'Music Off',
+    musicReady: 'Music Ready',
+    sceneLoading: 'Loading 3D Botanical Sanctuary…',
     doveWelcome: 'Welcome, explorer! I am the PEACEVERSE Peace Dove. Tap glowing fruits to earn points, explore monthly E-Bulletins, and fly through the eTwinning Gate!',
     scoreLabel: 'Points',
     fruitsLabel: 'Fruits',
@@ -344,6 +352,10 @@ export const I18N = {
     doveBtn: 'Indiciu Porumbel',
     doveSpeaking: 'Porumbelul vorbește…',
     doveStop: 'Oprește vocea',
+    musicOn: 'Muzică pornită',
+    musicOff: 'Muzică oprită',
+    musicReady: 'Muzică pregătită',
+    sceneLoading: 'Se încarcă sanctuarul 3D…',
     doveWelcome: 'Bun venit! Sunt Porumbelul Păcii PEACEVERSE. Culege fructele luminoase pentru puncte și explorează E-Buletinele!',
     scoreLabel: 'Puncte',
     fruitsLabel: 'Fructe',
@@ -492,6 +504,10 @@ export const I18N = {
     doveBtn: 'Підказка голуба',
     doveSpeaking: 'Голуб говорить…',
     doveStop: 'Зупинити голос',
+    musicOn: 'Музика увімк.',
+    musicOff: 'Музика вимк.',
+    musicReady: 'Музика готова',
+    sceneLoading: 'Завантаження 3D-саду…',
     doveWelcome: 'Вітаю, досліднику! Я голуб миру PEACEVERSE. Збирай плоди, слухай підказки та досліджуй е-бюлетені!',
     scoreLabel: 'Бали',
     fruitsLabel: 'Плоди',
@@ -609,7 +625,7 @@ export const I18N = {
   }
 };
 
-export function pickText(obj, lang = 'tr') {
+export function pickText(obj, lang = 'en') {
   if (!obj) return '';
   if (typeof obj === 'string') return obj;
   return obj[lang] || obj.en || obj.tr || Object.values(obj)[0] || '';

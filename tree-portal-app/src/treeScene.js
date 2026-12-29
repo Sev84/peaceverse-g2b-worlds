@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pickText } from './i18n.js';
 
 const PILLAR_COLORS = {
@@ -9,413 +10,732 @@ const PILLAR_COLORS = {
   wish_leaf: '#ff9bb4'
 };
 
-export function createTreeScene(container, callbacks) {
+function createRippleNormalTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      const dx =
+        Math.cos(u * 3 + v * 2) * 0.25 +
+        Math.cos(u * 7 - v * 5) * 0.12 +
+        Math.cos(u * 13 + v * 9) * 0.06;
+      const dy =
+        Math.sin(v * 4 - u * 2) * 0.25 +
+        Math.sin(v * 6 + u * 5) * 0.12 +
+        Math.sin(v * 11 - u * 8) * 0.06;
+      const nx = dx;
+      const ny = dy;
+      const nz = Math.sqrt(Math.max(0.05, 1 - nx * nx - ny * ny));
+      const idx = (y * size + x) * 4;
+      d[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+function createSoftBokehTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255, 248, 210, 1)');
+  g.addColorStop(0.35, 'rgba(255, 224, 130, 0.72)');
+  g.addColorStop(1, 'rgba(255, 200, 90, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSunbeamTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, 'rgba(255, 230, 165, 0)');
+  g.addColorStop(0.28, 'rgba(255, 224, 145, 0.22)');
+  g.addColorStop(0.75, 'rgba(255, 215, 120, 0.08)');
+  g.addColorStop(1, 'rgba(255, 215, 120, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPlaqueTexture(title, accent) {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 140;
+  const ctx = c.getContext('2d');
+  const bg = ctx.createLinearGradient(0, 0, 0, 140);
+  bg.addColorStop(0, '#0d2633');
+  bg.addColorStop(1, '#071822');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 768, 140);
+  ctx.strokeStyle = accent || '#e6c16c';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, 758, 130);
+  ctx.strokeStyle = 'rgba(255, 240, 200, 0.25)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(12, 12, 744, 116);
+  ctx.fillStyle = '#fff5da';
+  ctx.font = '700 34px Georgia, system-ui, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(title).slice(0, 38), 384, 70, 700);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createTreeScene(container, callbacks = {}) {
   let disposed = false;
   let webglAvailable = true;
+  let isSoftwareGpu = false;
   let renderer;
+
   try {
     const testCanvas = document.createElement('canvas');
     const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
-    if (!gl) webglAvailable = false;
+    if (!gl) {
+      webglAvailable = false;
+    } else {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rName = String(
+        (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '') ||
+        gl.getParameter(gl.RENDERER) ||
+        ''
+      );
+      isSoftwareGpu = /swiftshader|llvmpipe|softpipe|mesa offscreen|basic render|software/i.test(rName);
+    }
   } catch {
     webglAvailable = false;
   }
 
   if (!webglAvailable) {
+    callbacks.onAssetsReady?.();
     return createFallback25DScene(container, callbacks);
   }
 
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGpu, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   } catch {
+    callbacks.onAssetsReady?.();
     return createFallback25DScene(container, callbacks);
   }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-  renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+  const initW = container.clientWidth || window.innerWidth;
+  const initH = Math.max(1, container.clientHeight || window.innerHeight);
+
+  renderer.setPixelRatio(isSoftwareGpu ? 0.85 : Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(initW, initH);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = !isSoftwareGpu;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#06151f');
-  scene.fog = new THREE.FogExp2('#071a26', 0.011);
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy?.() || 4);
 
-  const camera = new THREE.PerspectiveCamera(
-    58,
-    (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight),
-    0.1,
-    220
-  );
-  camera.position.set(0.6, 4.8, 17.6);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#203542');
+  scene.fog = new THREE.FogExp2('#b9b4b8', 0.015);
+
+  const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.1, 260);
+  camera.position.set(0.8, 4.9, 17.8);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.06;
+  controls.dampingFactor = 0.055;
   controls.minDistance = 4.0;
-  controls.maxDistance = 32;
-  controls.maxPolarAngle = Math.PI * 0.49;
-  controls.target.set(0, 4.0, 0);
+  controls.maxDistance = 30;
+  controls.maxPolarAngle = Math.PI * 0.485;
+  controls.target.set(0, 3.8, 0);
   controls.update();
 
-  // Texture loader helper
+  // Lightweight additive glow halo sprites (fast on mobile & software WebGL, zero half-float NaN issues)
+  const glowSpriteTex = createSoftBokehTexture();
+  function addGlowSprite(parent, x, y, z, color, scale = 1.6, opacity = 0.65) {
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowSpriteTex,
+        color,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(scale);
+    parent.add(sp);
+    return sp;
+  }
+
+  // Texture & PBR Helpers
   const texLoader = new THREE.TextureLoader();
-  function loadTiled(url, rx, ry) {
+  const gltfLoader = new GLTFLoader();
+
+  function loadTiled(url, rx, ry, isColor = true) {
     const t = texLoader.load(url);
-    t.colorSpace = THREE.SRGBColorSpace;
+    t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(rx, ry);
+    t.anisotropy = maxAniso;
     return t;
   }
 
-  // 360° Panoramic Environment Sky Sphere using mystical PEACEVERSE artwork
-  const skyTex = texLoader.load('/media/covers/mystical-sky-360.jpg');
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  skyTex.wrapS = THREE.RepeatWrapping;
-  const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(72, 48, 28),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, color: '#8ea8bd' })
-  );
-  scene.add(skyDome);
-
-  // Subtle starfield layer inside dome
-  const starPositions = new Float32Array(750 * 3);
-  for (let i = 0; i < 750; i++) {
-    const r = 42 + Math.random() * 24;
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1) * 0.56;
-    starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    starPositions[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 4;
-    starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  function loadPbrSet(base, rx, ry, mode = 'arm') {
+    const out = {
+      map: loadTiled(`${base}/diff.jpg`, rx, ry, true),
+      normalMap: loadTiled(`${base}/nor_gl.jpg`, rx, ry, false)
+    };
+    if (mode === 'arm') {
+      const arm = loadTiled(`${base}/arm.jpg`, rx, ry, false);
+      out.roughnessMap = arm;
+    } else {
+      out.roughnessMap = loadTiled(`${base}/rough.jpg`, rx, ry, false);
+    }
+    return out;
   }
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#fff3d4', size: 0.24, transparent: true, opacity: 0.8 })));
 
-  // Lighting
-  scene.add(new THREE.HemisphereLight('#a6d8f0', '#233c30', 1.35));
-  const keyLight = new THREE.DirectionalLight('#ffe6ae', 2.05);
-  keyLight.position.set(12, 20, 14);
-  scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight('#6bc2f2', 0.9);
-  rimLight.position.set(-14, 12, -12);
+  function enableShadowsAndAniso(root, cast = true, receive = true) {
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      obj.castShadow = cast;
+      obj.receiveShadow = receive;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((m) => {
+        if (!m) return;
+        ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'].forEach((k) => {
+          if (m[k]?.isTexture) m[k].anisotropy = maxAniso;
+        });
+      });
+    });
+  }
+
+  function normalizeModel(obj, targetSize, alignBottom = true, castShadow = true) {
+    const wrapper = new THREE.Group();
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const scale = targetSize / maxDim;
+    obj.scale.setScalar(scale);
+    obj.position.set(
+      -center.x * scale,
+      alignBottom ? -box.min.y * scale : -center.y * scale,
+      -center.z * scale
+    );
+    wrapper.add(obj);
+    enableShadowsAndAniso(wrapper, castShadow, true);
+    return wrapper;
+  }
+
+  // Fallback sky dome visible briefly until HDRI loads
+  const fallbackSkyTex = texLoader.load('/media/covers/mystical-sky-360.jpg');
+  fallbackSkyTex.colorSpace = THREE.SRGBColorSpace;
+  const fallbackSkyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(95, 40, 24),
+    new THREE.MeshBasicMaterial({ map: fallbackSkyTex, side: THREE.BackSide, fog: false, color: '#9fb8c7' })
+  );
+  scene.add(fallbackSkyDome);
+
+  // Golden-hour Lighting Rig
+  scene.add(new THREE.HemisphereLight('#d4ebff', '#45593e', isSoftwareGpu ? 1.35 : 0.95));
+
+  const sunLight = new THREE.DirectionalLight('#ffe2ad', isSoftwareGpu ? 3.0 : 2.85);
+  sunLight.position.set(18, 26, 16);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  Object.assign(sunLight.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 2, far: 80 });
+  sunLight.shadow.normalBias = 0.03;
+  sunLight.shadow.bias = -0.0002;
+  scene.add(sunLight);
+
+  const rimLight = new THREE.DirectionalLight('#7ec5f0', 0.72);
+  rimLight.position.set(-18, 14, -14);
   scene.add(rimLight);
-  const coreLight = new THREE.PointLight('#ffd87a', 5.8, 26, 1.4);
-  coreLight.position.set(0, 4.9, 0.5);
+
+  const coreLight = new THREE.PointLight('#ffd77d', 4.8, 20, 1.35);
+  coreLight.position.set(0, 4.8, 0.4);
   scene.add(coreLight);
+  addGlowSprite(scene, 0, 4.9, 0.4, '#ffd97d', 3.4, 0.42);
 
-  // Realistic tiled architectural materials from world.glb
-  const travertineMap = loadTiled('/media/covers/tex-travertine.jpg', 6, 6);
-  const pathStoneMap = loadTiled('/media/covers/tex-path-stone.jpg', 10, 10);
-  const oakWoodMap = loadTiled('/media/covers/tex-oak-wood.jpg', 2, 2);
-  const oakBarkMap = loadTiled('/media/covers/tex-oak-bark.jpg', 2, 6);
+  const gateLight = new THREE.PointLight('#73beff', 3.4, 14, 1.5);
+  gateLight.position.set(0, 3.0, -12.8);
+  scene.add(gateLight);
 
-  // Outer 360° Promenade Ring & Central Travertine Plaza
-  const outerGround = new THREE.Mesh(
-    new THREE.CylinderGeometry(17.5, 19.5, 1.6, 56),
-    new THREE.MeshStandardMaterial({ map: pathStoneMap, color: '#a8b8b2', roughness: 0.82, metalness: 0.08 })
-  );
-  outerGround.position.y = -0.84;
-  scene.add(outerGround);
+  // PBR Material Library
+  const grassPbr = loadPbrSet('/media/pbr/grass', 28, 28, 'rough');
+  const cobblePbr = loadPbrSet('/media/pbr/cobblestone', 9, 9, 'arm');
+  const marblePbr = loadPbrSet('/media/pbr/marble', 5, 5, 'arm');
+  const oakBarkPbr = loadPbrSet('/media/pbr/oak_bark', 3, 8, 'rough');
+  const oakWoodMap = loadTiled('/media/covers/tex-oak-wood.jpg', 2, 2, true);
+  const rippleNormalTex = createRippleNormalTexture();
 
-  const plaza = new THREE.Mesh(
-    new THREE.CylinderGeometry(7.6, 8.0, 0.22, 48),
-    new THREE.MeshStandardMaterial({ map: travertineMap, color: '#d7cdb8', roughness: 0.65, metalness: 0.14 })
-  );
-  plaza.position.y = 0.04;
-  scene.add(plaza);
-
-  const promenadeRing = new THREE.Mesh(
-    new THREE.RingGeometry(10.0, 13.8, 64),
-    new THREE.MeshStandardMaterial({ map: pathStoneMap, color: '#b4c2bc', roughness: 0.78, side: THREE.DoubleSide })
-  );
-  promenadeRing.rotation.x = -Math.PI / 2;
-  promenadeRing.position.y = 0.02;
-  scene.add(promenadeRing);
-
-  const goldBorderRing = new THREE.Mesh(
-    new THREE.TorusGeometry(7.75, 0.09, 12, 72),
-    new THREE.MeshBasicMaterial({ color: '#e8c46e', transparent: true, opacity: 0.72 })
-  );
-  goldBorderRing.rotation.x = Math.PI / 2;
-  goldBorderRing.position.y = 0.16;
-  scene.add(goldBorderRing);
-
-  // Luminous Central Tree Portal Gate ring at Tree roots
-  const centerPortalRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.5, 0.1, 16, 64),
-    new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.88 })
-  );
-  centerPortalRing.rotation.x = Math.PI / 2;
-  centerPortalRing.position.y = 0.19;
-  scene.add(centerPortalRing);
-
-  const centerPortalInner = new THREE.Mesh(
-    new THREE.CircleGeometry(2.4, 48),
-    new THREE.MeshBasicMaterial({ color: '#39bfa8', transparent: true, opacity: 0.22, side: THREE.DoubleSide })
-  );
-  centerPortalInner.rotation.x = -Math.PI / 2;
-  centerPortalInner.position.y = 0.17;
-  scene.add(centerPortalInner);
-
-  // Realistic Oak Bark Tree of Life Trunk & Glowing Golden Veins
-  const barkMat = new THREE.MeshStandardMaterial({
-    map: oakBarkMap,
-    bumpMap: oakBarkMap,
-    bumpScale: 0.09,
-    color: '#9c7c63',
-    roughness: 0.88,
-    metalness: 0.08
+  const bronzeMat = new THREE.MeshStandardMaterial({
+    color: '#d8b464',
+    metalness: isSoftwareGpu ? 0.32 : 0.82,
+    roughness: isSoftwareGpu ? 0.38 : 0.24,
+    emissive: '#4f3812',
+    emissiveIntensity: isSoftwareGpu ? 0.32 : 0.08
+  });
+  const marbleMat = new THREE.MeshStandardMaterial({
+    map: marblePbr.map,
+    normalMap: marblePbr.normalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: marblePbr.roughnessMap,
+    metalness: 0.05,
+    roughness: 0.42,
+    color: '#f0eadf'
   });
   const oakFrameMat = new THREE.MeshStandardMaterial({
     map: oakWoodMap,
-    color: '#9d764e',
-    roughness: 0.62,
-    metalness: 0.16
+    color: '#9b744c',
+    roughness: 0.56,
+    metalness: 0.08
   });
-  const veinMat = new THREE.MeshBasicMaterial({ color: '#f5ce70', transparent: true, opacity: 0.82 });
 
-  const trunkCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(-0.22, 2.2, 0.16),
-    new THREE.Vector3(0.18, 4.7, -0.12),
-    new THREE.Vector3(-0.08, 7.2, 0.05)
-  ]);
-  scene.add(new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 28, 0.74, 14, false), barkMat));
+  // Vast botanical meadow seamlessly meeting the HDRI horizon
+  const meadow = new THREE.Mesh(
+    new THREE.CircleGeometry(110, 72),
+    new THREE.MeshStandardMaterial({
+      map: grassPbr.map,
+      normalMap: grassPbr.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: grassPbr.roughnessMap,
+      roughness: 0.96,
+      metalness: 0.02,
+      color: '#a3b38d'
+    })
+  );
+  meadow.rotation.x = -Math.PI / 2;
+  meadow.position.y = -0.08;
+  meadow.receiveShadow = true;
+  scene.add(meadow);
 
+  // 360° Cobblestone Promenade Ring
+  const promenade = new THREE.Mesh(
+    new THREE.CylinderGeometry(16.2, 17.4, 0.24, 72),
+    new THREE.MeshStandardMaterial({
+      map: cobblePbr.map,
+      normalMap: cobblePbr.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: cobblePbr.roughnessMap,
+      roughness: 0.82,
+      metalness: 0.06,
+      color: '#c9c5bc'
+    })
+  );
+  promenade.position.y = -0.10;
+  promenade.receiveShadow = true;
+  scene.add(promenade);
+
+  // Honed Marble Central Sanctuary Plaza
+  const plaza = new THREE.Mesh(
+    new THREE.CylinderGeometry(7.9, 8.3, 0.22, 64),
+    marbleMat
+  );
+  plaza.position.y = 0.03;
+  plaza.receiveShadow = true;
+  scene.add(plaza);
+
+  // Satin-bronze architectural inlay rings
+  const plazaBorder = new THREE.Mesh(new THREE.TorusGeometry(8.02, 0.085, 16, 84), bronzeMat);
+  plazaBorder.rotation.x = Math.PI / 2;
+  plazaBorder.position.y = 0.14;
+  scene.add(plazaBorder);
+
+  const promenadeCurb = new THREE.Mesh(new THREE.TorusGeometry(16.22, 0.14, 16, 96), marbleMat);
+  promenadeCurb.rotation.x = Math.PI / 2;
+  promenadeCurb.position.y = 0.03;
+  scene.add(promenadeCurb);
+
+  // Luminous Golden Portal Ring encircling the reflecting pool (r = 3.45m)
+  const centerPortalRing = new THREE.Mesh(
+    new THREE.TorusGeometry(3.45, 0.075, 14, 80),
+    new THREE.MeshStandardMaterial({
+      color: '#f5d27a',
+      emissive: '#f5c451',
+      emissiveIntensity: 1.55,
+      metalness: 0.65,
+      roughness: 0.22
+    })
+  );
+  centerPortalRing.rotation.x = Math.PI / 2;
+  centerPortalRing.position.y = 0.15;
+  scene.add(centerPortalRing);
+  const waterPoolDisc = new THREE.Mesh(
+    new THREE.RingGeometry(2.3, 3.38, 64),
+    new THREE.MeshStandardMaterial({
+      color: '#2b8fa8',
+      emissive: '#144c5f',
+      emissiveIntensity: 0.4,
+      roughness: 0.12,
+      metalness: isSoftwareGpu ? 0.08 : 0.35,
+      normalMap: rippleNormalTex,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      side: THREE.DoubleSide
+    })
+  );
+  waterPoolDisc.rotation.x = -Math.PI / 2;
+  waterPoolDisc.position.y = 0.155;
+  scene.add(waterPoolDisc);
+
+  // Instant minimal Tree placeholder shown briefly while hero tree-of-life.glb loads
+  const tempTreeGroup = new THREE.Group();
+  const tempBarkMat = new THREE.MeshStandardMaterial({
+    map: oakBarkPbr.map,
+    normalMap: oakBarkPbr.normalMap,
+    roughnessMap: oakBarkPbr.roughnessMap,
+    roughness: 0.88,
+    color: '#9c7c63'
+  });
+  const tempTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.85, 6.2, 16), tempBarkMat);
+  tempTrunk.position.y = 3.1;
+  tempTreeGroup.add(tempTrunk);
+  const tempCrown = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(3.2, 1),
+    new THREE.MeshStandardMaterial({ color: '#2b6f4e', roughness: 0.72 })
+  );
+  tempCrown.position.y = 7.4;
+  tempCrown.scale.set(1.25, 0.82, 1.2);
+  tempTreeGroup.add(tempCrown);
+  scene.add(tempTreeGroup);
+
+  // Subtle Golden Sap-Vein Energy Ribbons wrapping lower trunk
+  const veinMat = new THREE.MeshStandardMaterial({
+    color: '#ffe296',
+    emissive: '#f5c24c',
+    emissiveIntensity: 1.65,
+    roughness: 0.2,
+    metalness: 0.4,
+    transparent: true,
+    opacity: 0.78
+  });
   for (let v = 0; v < 4; v++) {
     const pts = [];
     for (let s = 0; s <= 18; s++) {
       const t = s / 18;
-      const a = t * Math.PI * 3.1 + (v * Math.PI) / 2;
-      const r = 0.79 - t * 0.24;
-      pts.push(new THREE.Vector3(Math.cos(a) * r, t * 7.1, Math.sin(a) * r));
+      const a = t * Math.PI * 2.8 + (v * Math.PI) / 2;
+      const r = 0.86 - t * 0.28;
+      pts.push(new THREE.Vector3(Math.cos(a) * r, 0.35 + t * 4.85, Math.sin(a) * r));
     }
-    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.045, 6, false), veinMat));
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.032, 6, false), veinMat));
   }
 
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const rc = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(Math.cos(a) * 0.45, 1.0, Math.sin(a) * 0.45),
-      new THREE.Vector3(Math.cos(a) * 2.2, 0.3, Math.sin(a) * 2.2),
-      new THREE.Vector3(Math.cos(a) * 4.7, 0.08, Math.sin(a) * 4.7)
-    ]);
-    scene.add(new THREE.Mesh(new THREE.TubeGeometry(rc, 16, 0.18, 8, false), barkMat));
-    scene.add(new THREE.Mesh(new THREE.TubeGeometry(rc, 16, 0.045, 6, false), veinMat));
-  }
-
-  // Rich emerald & gold canopy clusters
-  const foliageGroup = new THREE.Group();
-  const leafPalette = ['#1f604d', '#2b7a5e', '#389668', '#c7a04a'];
-  const canopyCenters = [
-    [0, 8.2, 0, 2.75], [-2.6, 6.9, 1.4, 2.05], [2.6, 6.8, 1.2, 2.1],
-    [-2.9, 5.2, -1.3, 1.9], [2.9, 5.5, -1.2, 1.95], [0.2, 6.3, -2.5, 2.1],
-    [-1.4, 7.6, -1.0, 1.75], [1.5, 7.7, -0.9, 1.75], [0, 5.2, 2.6, 1.65]
-  ];
-  canopyCenters.forEach(([x, y, z, r], i) => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: leafPalette[i % leafPalette.length],
-      emissive: i % 3 === 0 ? '#695017' : '#0b2c25',
-      emissiveIntensity: 0.42,
-      roughness: 0.62,
-      flatShading: true
-    });
-    const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
-    puff.position.set(x, y, z);
-    puff.scale.set(1.12, 0.72, 1.05);
-    foliageGroup.add(puff);
+  // Volumetric Golden Sunlight Cones descending through the canopy
+  const beamTex = createSunbeamTexture();
+  const beamGroup = new THREE.Group();
+  const beamMat = new THREE.MeshBasicMaterial({
+    map: beamTex,
+    color: '#ffdf9a',
+    transparent: true,
+    opacity: 0.28,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
   });
-  scene.add(foliageGroup);
+  [
+    [1.6, 5.4, 1.2, 2.2, 0.22],
+    [-1.9, 5.7, 0.6, 2.6, -0.2],
+    [0.3, 5.9, -1.5, 2.4, 0.14],
+    [2.5, 4.9, -1.1, 1.9, 0.28]
+  ].forEach(([bx, by, bz, r, tilt]) => {
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.35, r, 11.2, 20, 1, true), beamMat);
+    cone.position.set(bx, by, bz);
+    cone.rotation.z = tilt;
+    cone.rotation.x = 0.18;
+    beamGroup.add(cone);
+  });
+  scene.add(beamGroup);
 
-  // Floating golden fireflies
-  const fireflyCount = 140;
+  // Floating Golden Pollen / Firefly Bokeh Sprites
+  const fireflyCount = 180;
   const fireflyPositions = new Float32Array(fireflyCount * 3);
   for (let i = 0; i < fireflyCount; i++) {
     const a = Math.random() * Math.PI * 2;
-    const r = 1.6 + Math.random() * 11.5;
+    const r = 1.8 + Math.random() * 14.5;
     fireflyPositions[i * 3] = Math.cos(a) * r;
-    fireflyPositions[i * 3 + 1] = 1.0 + Math.random() * 9.5;
+    fireflyPositions[i * 3 + 1] = 0.8 + Math.random() * 10.2;
     fireflyPositions[i * 3 + 2] = Math.sin(a) * r;
   }
   const fireflyGeo = new THREE.BufferGeometry();
   fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPositions, 3));
   const fireflies = new THREE.Points(
     fireflyGeo,
-    new THREE.PointsMaterial({ color: '#ffe082', size: 0.16, transparent: true, opacity: 0.9 })
+    new THREE.PointsMaterial({
+      map: createSoftBokehTexture(),
+      color: '#ffe8a8',
+      size: 0.28,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    })
   );
   scene.add(fireflies);
 
   // Interactive containers & maps
   const targets = [];
   const branchOrbs = new Map();
+  const branchSpokesGroup = new THREE.Group();
+  scene.add(branchSpokesGroup);
   const pavilionGroup = new THREE.Group();
   scene.add(pavilionGroup);
+  const fruitGroup = new THREE.Group();
+  scene.add(fruitGroup);
   const fruitMeshes = new Map();
   const leavesGroup = new THREE.Group();
   scene.add(leavesGroup);
   const particlesGroup = new THREE.Group();
   scene.add(particlesGroup);
+  const propsGroup = new THREE.Group();
+  scene.add(propsGroup);
   const activeBursts = [];
+  const flickeringFlames = [];
 
-  // 3D eTwinning TwinSpace Portal Archway crowned with the official Results banner
+  // eTwinning 3D Star Gate (Museum Marble Pilasters + Bronze Arch + 12 Stars + Results Banner)
   const gateGroup = new THREE.Group();
-  gateGroup.position.set(0, 0.08, -14.2);
-  gateGroup.lookAt(0, 0.08, 0);
-  const gateArch = new THREE.Mesh(
-    new THREE.TorusGeometry(2.1, 0.16, 14, 48, Math.PI),
-    new THREE.MeshStandardMaterial({ color: '#2b6cb0', emissive: '#1e5a9e', emissiveIntensity: 0.85, roughness: 0.3, metalness: 0.65 })
-  );
-  gateArch.position.y = 1.7;
+  gateGroup.position.set(0, 0.02, -14.2);
+  gateGroup.lookAt(0, 0.02, 0);
+
+  const gateBase = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.24, 1.3), marbleMat);
+  gateBase.position.y = 0.12;
+  gateBase.receiveShadow = true;
+  gateGroup.add(gateBase);
+
+  for (const sx of [-2.15, 2.15]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.58, 2.25, 0.58), marbleMat);
+    pil.position.set(sx, 1.25, 0);
+    pil.castShadow = true;
+    pil.receiveShadow = true;
+    gateGroup.add(pil);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.72), bronzeMat);
+    cap.position.set(sx, 2.4, 0);
+    gateGroup.add(cap);
+  }
+  const gateArch = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.14, 18, 64, Math.PI), bronzeMat);
+  gateArch.position.y = 2.4;
+  gateArch.castShadow = true;
   gateGroup.add(gateArch);
-  const gateGoldRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.75, 0.06, 12, 48),
-    new THREE.MeshBasicMaterial({ color: '#ffd966' })
+
+  const gateInnerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.76, 0.055, 14, 56),
+    new THREE.MeshStandardMaterial({
+      color: '#ffe185',
+      emissive: '#f5c04a',
+      emissiveIntensity: 1.45,
+      metalness: 0.7,
+      roughness: 0.2
+    })
   );
-  gateGoldRing.position.y = 1.95;
-  gateGroup.add(gateGoldRing);
+  gateInnerRing.position.y = 2.15;
+  gateGroup.add(gateInnerRing);
+
   const gateCore = new THREE.Mesh(
-    new THREE.CircleGeometry(1.68, 36),
-    new THREE.MeshBasicMaterial({ color: '#3ea4ff', transparent: true, opacity: 0.34, side: THREE.DoubleSide })
+    new THREE.CircleGeometry(1.7, 42),
+    new THREE.MeshBasicMaterial({ color: '#45a8ff', transparent: true, opacity: 0.34, side: THREE.DoubleSide })
   );
-  gateCore.position.y = 1.95;
+  gateCore.position.y = 2.15;
   gateCore.userData = { kind: 'etwinning-gate', label: 'eTwinning 3D Star Gate' };
   gateGroup.add(gateCore);
   targets.push(gateCore);
+  addGlowSprite(gateGroup, 0, 2.15, 0.15, '#6ec5ff', 3.2, 0.35);
 
-  // Crown banner with real TwinSpace cover-results.jpg
   const gateBannerTex = texLoader.load('/media/covers/cover-results.jpg');
   gateBannerTex.colorSpace = THREE.SRGBColorSpace;
+  gateBannerTex.anisotropy = maxAniso;
+  const gateBannerFrame = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.72, 0.14), bronzeMat);
+  gateBannerFrame.position.set(0, 5.45, 0);
+  gateBannerFrame.castShadow = true;
+  gateGroup.add(gateBannerFrame);
   const gateBannerMat = new THREE.MeshBasicMaterial({ map: gateBannerTex, side: THREE.FrontSide });
-  const gateBannerFront = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.55), gateBannerMat);
-  gateBannerFront.position.set(0, 4.7, 0.05);
+  const gateBannerFront = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.54), gateBannerMat);
+  gateBannerFront.position.set(0, 5.45, 0.078);
   gateBannerFront.userData = { kind: 'etwinning-gate', label: 'eTwinning 3D Star Gate' };
   gateGroup.add(gateBannerFront);
   targets.push(gateBannerFront);
-  const gateBannerBack = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.55), gateBannerMat);
-  gateBannerBack.position.set(0, 4.7, -0.05);
+  const gateBannerBack = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.54), gateBannerMat);
+  gateBannerBack.position.set(0, 5.45, -0.078);
   gateBannerBack.rotation.y = Math.PI;
   gateBannerBack.userData = { kind: 'etwinning-gate', label: 'eTwinning 3D Star Gate' };
   gateGroup.add(gateBannerBack);
   targets.push(gateBannerBack);
 
-  for (const sx of [-2.1, 2.1]) {
-    const pil = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.25, 1.9, 12),
-      new THREE.MeshStandardMaterial({ color: '#1b3f63', metalness: 0.5, roughness: 0.35 })
-    );
-    pil.position.set(sx, 0.95, 0);
-    gateGroup.add(pil);
-  }
   const gateStars = new THREE.Group();
-  gateStars.position.y = 1.95;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: '#ffe484' }));
-    star.position.set(Math.cos(a) * 1.76, Math.sin(a) * 1.76, 0.08);
+  gateStars.position.y = 2.15;
+  const starMat = new THREE.MeshStandardMaterial({
+    color: '#ffe894',
+    emissive: '#f5be41',
+    emissiveIntensity: 1.55,
+    metalness: 0.65,
+    roughness: 0.2
+  });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), starMat);
+    star.position.set(Math.cos(a) * 1.76, Math.sin(a) * 1.76, 0.09);
     gateStars.add(star);
   }
   gateGroup.add(gateStars);
   scene.add(gateGroup);
 
-  // 4 Sanctuary Totems around the inner plaza
+  // 4 Marble & Physical-Glass Sanctuary Totems
   const totemDefs = [
-    { id: 'ebulletins', pos: [-6.6, 0.08, -2.5], color: '#ffd166', label: 'E-Bulletins & Padlet' },
-    { id: 'teams', pos: [-5.6, 0.08, 4.8], color: '#63d8ff', label: 'All Teams · activities-all-teams' },
-    { id: 'studio', pos: [5.6, 0.08, 4.8], color: '#58e8a2', label: 'Peace · Nature · Postcard' },
-    { id: 'card', pos: [6.6, 0.08, -2.5], color: '#ff9bb4', label: 'January 2027 Score Card' }
+    { id: 'ebulletins', pos: [-6.4, 0.14, -2.5], color: '#ffd166', label: 'E-Bulletins & Padlet' },
+    { id: 'teams', pos: [-5.5, 0.14, 4.4], color: '#63d8ff', label: 'All Teams · activities-all-teams' },
+    { id: 'studio', pos: [5.5, 0.14, 4.4], color: '#58e8a2', label: 'Peace · Nature · Postcard' },
+    { id: 'card', pos: [6.4, 0.14, -2.5], color: '#ff9bb4', label: 'January 2027 Score Card' }
   ];
   totemDefs.forEach((td) => {
     const g = new THREE.Group();
     g.position.set(...td.pos);
-    g.lookAt(0, 0.08, 0);
-    const pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.4, 0.55, 1.35, 8),
-      new THREE.MeshStandardMaterial({ map: travertineMap, color: '#a5b5b5', roughness: 0.5, metalness: 0.2 })
-    );
-    pedestal.position.y = 0.68;
+    g.lookAt(0, 0.14, 0);
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.18, 16), bronzeMat);
+    plinth.position.y = 0.09;
+    g.add(plinth);
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.28, 12), marbleMat);
+    pedestal.position.y = 0.82;
+    pedestal.castShadow = true;
+    pedestal.receiveShadow = true;
     g.add(pedestal);
     const crystal = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.42, 0),
-      new THREE.MeshStandardMaterial({ color: td.color, emissive: td.color, emissiveIntensity: 0.78, roughness: 0.2, metalness: 0.4 })
+      new THREE.MeshPhysicalMaterial({
+        color: td.color,
+        emissive: td.color,
+        emissiveIntensity: 1.05,
+        roughness: 0.12,
+        metalness: 0.25,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08
+      })
     );
-    crystal.position.y = 1.82;
+    crystal.position.y = 1.92;
+    crystal.castShadow = true;
     crystal.userData = { kind: 'totem', id: td.id, label: td.label };
     g.add(crystal);
     targets.push(crystal);
     scene.add(g);
   });
 
-  // Companion 3D White Peace Dove with Animated Wings & Olive Branch
+  // Companion Flying Peace Dove Holder (real animated GLB replaces placeholder)
   const doveGroup = new THREE.Group();
-  const doveBodyMat = new THREE.MeshStandardMaterial({ color: '#f9f6ee', emissive: '#6e654e', emissiveIntensity: 0.35, roughness: 0.38 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), doveBodyMat);
-  body.scale.set(1.0, 0.82, 1.65);
-  doveGroup.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), doveBodyMat);
-  head.position.set(0, 0.16, 0.35);
-  doveGroup.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 6), new THREE.MeshBasicMaterial({ color: '#f4b95c' }));
-  beak.rotation.x = Math.PI / 2;
-  beak.position.set(0, 0.14, 0.52);
-  doveGroup.add(beak);
-  const olive = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.28), new THREE.MeshBasicMaterial({ color: '#58e8a2' }));
-  olive.rotation.y = 0.55;
-  olive.position.set(0.08, 0.11, 0.56);
-  doveGroup.add(olive);
+  doveGroup.position.set(2.4, 5.4, 8.2);
+  scene.add(doveGroup);
+  let doveMixer = null;
 
-  const wingGeo = new THREE.ConeGeometry(0.32, 0.85, 4);
-  const leftWing = new THREE.Mesh(wingGeo, doveBodyMat);
-  leftWing.rotation.z = Math.PI / 2;
-  leftWing.scale.set(0.22, 1, 0.8);
-  leftWing.position.set(-0.42, 0.08, 0);
-  doveGroup.add(leftWing);
-  const rightWing = new THREE.Mesh(wingGeo, doveBodyMat);
-  rightWing.rotation.z = -Math.PI / 2;
-  rightWing.scale.set(0.22, 1, 0.8);
-  rightWing.position.set(0.42, 0.08, 0);
-  doveGroup.add(rightWing);
-
-  const doveHit = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  const doveHit = new THREE.Mesh(
+    new THREE.SphereGeometry(0.95, 12, 10),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
   doveHit.userData = { kind: 'dove', label: 'Peace Dove · Audio Clue' };
   doveGroup.add(doveHit);
   targets.push(doveHit);
-  doveGroup.position.set(2.4, 5.4, 8.2);
-  scene.add(doveGroup);
 
-  // Build crisp readable label plaque texture for each 360° TwinSpace pavilion
-  function createPlaqueTexture(title, accent) {
-    const c = document.createElement('canvas');
-    c.width = 768;
-    c.height = 140;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#09202a';
-    ctx.fillRect(0, 0, 768, 140);
-    ctx.strokeStyle = accent || '#f0cf7b';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, 760, 132);
-    ctx.fillStyle = '#fff5da';
-    ctx.font = '700 34px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(title).slice(0, 38), 384, 70, 710);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+  // Subtle temporary dove placeholder wings
+  const tempDoveGroup = new THREE.Group();
+  const tempDoveMat = new THREE.MeshPhysicalMaterial({ color: '#fbf8f0', roughness: 0.3, sheen: 0.8 });
+  const tempBody = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), tempDoveMat);
+  tempBody.scale.set(0.95, 0.78, 1.55);
+  tempDoveGroup.add(tempBody);
+  const tempLW = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.8, 4), tempDoveMat);
+  tempLW.rotation.z = Math.PI / 2;
+  tempLW.position.set(-0.42, 0.06, 0);
+  tempLW.scale.set(0.2, 1, 0.8);
+  tempDoveGroup.add(tempLW);
+  const tempRW = tempLW.clone();
+  tempRW.rotation.z = -Math.PI / 2;
+  tempRW.position.x = 0.42;
+  tempDoveGroup.add(tempRW);
+  doveGroup.add(tempDoveGroup);
+
+  // State for dynamic data
+  let latestBranches = [];
+  let latestFruits = [];
+  let harvestedSet = new Set();
+  let latestLang = 'en';
+  let fruitProtos = [null, null, null];
+
+  const sconceGlassMat = new THREE.MeshStandardMaterial({
+    color: '#ffe5a3',
+    emissive: '#ffae33',
+    emissiveIntensity: 1.55,
+    roughness: 0.18,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.88
+  });
+
+  function placePavilionLantern(pav) {
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.84, 10), marbleMat);
+    ped.position.set(2.38, 0.42, 0.52);
+    ped.receiveShadow = true;
+    pav.add(ped);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 10), bronzeMat);
+    collar.position.set(2.38, 0.88, 0.52);
+    pav.add(collar);
+
+    const globe = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.34, 8), sconceGlassMat);
+    globe.position.set(2.38, 1.09, 0.52);
+    pav.add(globe);
+
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.12, 8), bronzeMat);
+    cap.position.set(2.38, 1.32, 0.52);
+    pav.add(cap);
+
+    const flame = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 6, 6),
+      new THREE.MeshBasicMaterial({ color: '#fff0ad' })
+    );
+    flame.position.set(2.38, 1.08, 0.52);
+    pav.add(flame);
+    addGlowSprite(pav, 2.38, 1.1, 0.52, '#ffbe55', 0.62, 0.68);
+    flickeringFlames.push(flame);
   }
 
-  let harvestedSet = new Set();
-
   function setBranches(branches, lang) {
+    latestBranches = branches || [];
+    latestLang = lang || latestLang;
+
     branchOrbs.forEach((m) => {
       scene.remove(m);
       const idx = targets.indexOf(m);
       if (idx >= 0) targets.splice(idx, 1);
     });
     branchOrbs.clear();
+
+    while (branchSpokesGroup.children.length) {
+      branchSpokesGroup.remove(branchSpokesGroup.children.pop());
+    }
 
     while (pavilionGroup.children.length) {
       const ch = pavilionGroup.children.pop();
@@ -425,32 +745,28 @@ export function createTreeScene(container, callbacks) {
       });
     }
 
-    const total = Math.max(1, branches.length);
-    branches.forEach((b, i) => {
+    const total = Math.max(1, latestBranches.length);
+    latestBranches.forEach((b, i) => {
       const p = b.position || { x: 0, y: 4, z: 0 };
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, Math.max(1.0, p.y - 1.1), 0),
-        new THREE.Vector3(p.x * 0.55, p.y - 0.15, p.z * 0.55),
-        new THREE.Vector3(p.x, p.y, p.z)
-      ]);
-      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.13, 8, false), barkMat));
+      const labelText = pickText(b.title, latestLang);
 
-      const labelText = pickText(b.title, lang);
+      // Branch milestone crystal orb hovering gracefully on the sculpted tree canopy
       const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.42, 20, 16),
-        new THREE.MeshStandardMaterial({
+        new THREE.OctahedronGeometry(0.32, 1),
+        new THREE.MeshPhysicalMaterial({
           color: b.color || '#f0c46c',
           emissive: b.color || '#f0c46c',
-          emissiveIntensity: 0.72,
-          roughness: 0.18,
-          metalness: 0.35
+          emissiveIntensity: 1.15,
+          roughness: 0.14,
+          metalness: 0.35,
+          clearcoat: 1.0
         })
       );
       orb.position.set(p.x, p.y, p.z);
       orb.userData = { kind: 'branch', id: b.id, label: labelText, baseY: p.y };
       const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.5, 0.66, 28),
-        new THREE.MeshBasicMaterial({ color: b.color || '#f0c46c', transparent: true, opacity: 0.58, side: THREE.DoubleSide })
+        new THREE.TorusGeometry(0.46, 0.025, 10, 32),
+        bronzeMat
       );
       halo.rotation.x = Math.PI / 2;
       orb.add(halo);
@@ -458,8 +774,21 @@ export function createTreeScene(container, callbacks) {
       targets.push(orb);
       branchOrbs.set(b.id, orb);
 
-      // 360° Ring of Oak-Framed Double-Sided TwinSpace Cover Pavilions
-      const angle = (i / total) * Math.PI * 2 + 0.35; // Offset from eTwinning gate at -Z
+      // Subtle glowing guide ray to pavilion center
+      const rayCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, Math.max(1.2, p.y - 0.8), 0),
+        new THREE.Vector3(p.x * 0.65, p.y - 0.1, p.z * 0.65),
+        new THREE.Vector3(p.x, p.y, p.z)
+      ]);
+      branchSpokesGroup.add(
+        new THREE.Mesh(
+          new THREE.TubeGeometry(rayCurve, 12, 0.03, 6, false),
+          new THREE.MeshBasicMaterial({ color: b.color || '#f0c46c', transparent: true, opacity: 0.36 })
+        )
+      );
+
+      // 360° Ring of Museum-Grade Marble, Oak & Bronze TwinSpace Cover Pavilions
+      const angle = (i / total) * Math.PI * 2 + 0.36;
       const radius = 11.4;
       const px = Math.sin(angle) * radius;
       const pz = Math.cos(angle) * radius;
@@ -468,93 +797,170 @@ export function createTreeScene(container, callbacks) {
       pav.position.set(px, 0.02, pz);
       pav.lookAt(0, 0.02, 0);
 
-      // Oak pergola posts & frame
-      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 0.18), oakFrameMat);
-      postL.position.set(-1.75, 1.8, 0);
-      pav.add(postL);
-      const postR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 0.18), oakFrameMat);
-      postR.position.set(1.75, 1.8, 0);
-      pav.add(postR);
-      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.2, 0.26), oakFrameMat);
-      topBeam.position.set(0, 3.6, 0);
+      // Honed marble plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.24, 0.92), marbleMat);
+      plinth.position.y = 0.12;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+      pav.add(plinth);
+
+      // Oak pergola posts & header beam
+      for (const sx of [-1.8, 1.8]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.6, 0.2), oakFrameMat);
+        post.position.set(sx, 1.92, 0);
+        post.castShadow = true;
+        post.receiveShadow = true;
+        pav.add(post);
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.28), bronzeMat);
+        shoe.position.set(sx, 0.32, 0);
+        pav.add(shoe);
+      }
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 0.32), oakFrameMat);
+      topBeam.position.set(0, 3.74, 0);
+      topBeam.castShadow = true;
       pav.add(topBeam);
-      const frameBox = new THREE.Mesh(new THREE.BoxGeometry(3.38, 1.86, 0.14), oakFrameMat);
-      frameBox.position.set(0, 2.05, 0);
+
+      // Satin-bronze metallic picture frame
+      const frameBox = new THREE.Mesh(new THREE.BoxGeometry(3.44, 1.9, 0.15), bronzeMat);
+      frameBox.position.set(0, 2.08, 0);
+      frameBox.castShadow = true;
       pav.add(frameBox);
 
-      // Double-sided unmirrored authentic TwinSpace cover artwork
+      // Crisp double-sided unmirrored authentic TwinSpace cover
       const coverTex = texLoader.load(b.coverImage || '/media/covers/cover-oct.jpg');
       coverTex.colorSpace = THREE.SRGBColorSpace;
+      coverTex.anisotropy = maxAniso;
       const coverMat = new THREE.MeshBasicMaterial({ map: coverTex, side: THREE.FrontSide });
-      const frontImg = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.65), coverMat);
-      frontImg.position.set(0, 2.05, 0.082);
+      const frontImg = new THREE.Mesh(new THREE.PlaneGeometry(3.24, 1.68), coverMat);
+      frontImg.position.set(0, 2.08, 0.082);
       frontImg.userData = { kind: 'branch', id: b.id, label: labelText };
       pav.add(frontImg);
       targets.push(frontImg);
 
-      const backImg = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.65), coverMat);
-      backImg.position.set(0, 2.05, -0.082);
+      const backImg = new THREE.Mesh(new THREE.PlaneGeometry(3.24, 1.68), coverMat);
+      backImg.position.set(0, 2.08, -0.082);
       backImg.rotation.y = Math.PI;
       backImg.userData = { kind: 'branch', id: b.id, label: labelText };
       pav.add(backImg);
       targets.push(backImg);
 
-      // Double-sided readable title plaque
+      // Readable double-sided title plaques
       const plaqueTex = createPlaqueTexture(labelText, b.color);
       const plaqueMat = new THREE.MeshBasicMaterial({ map: plaqueTex, side: THREE.FrontSide });
-      const pFront = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.6), plaqueMat);
-      pFront.position.set(0, 3.25, 0.09);
+      const pFront = new THREE.Mesh(new THREE.PlaneGeometry(3.38, 0.6), plaqueMat);
+      pFront.position.set(0, 3.32, 0.11);
       pav.add(pFront);
-      const pBack = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.6), plaqueMat);
-      pBack.position.set(0, 3.25, -0.09);
+      const pBack = new THREE.Mesh(new THREE.PlaneGeometry(3.38, 0.6), plaqueMat);
+      pBack.position.set(0, 3.32, -0.11);
       pBack.rotation.y = Math.PI;
       pav.add(pBack);
 
-      // Warm accent strip
+      // Accent light strip
       const glowStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(3.2, 0.06, 0.2),
-        new THREE.MeshBasicMaterial({ color: b.color || '#f0cf7b' })
+        new THREE.BoxGeometry(3.24, 0.055, 0.2),
+        new THREE.MeshStandardMaterial({
+          color: b.color || '#f0cf7b',
+          emissive: b.color || '#f0cf7b',
+          emissiveIntensity: 1.35
+        })
       );
-      glowStrip.position.set(0, 1.06, 0);
+      glowStrip.position.set(0, 1.07, 0);
       pav.add(glowStrip);
+
+      // Antique brass lantern on marble pedestal if already loaded
+      placePavilionLantern(pav);
 
       pavilionGroup.add(pav);
     });
+    if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+  }
+
+  function buildFruitNode(f, i, done) {
+    const g = new THREE.Group();
+    const p = f.position || { x: 0, y: 5, z: 2 };
+    g.position.set(p.x, p.y, p.z);
+    g.userData = { baseY: p.y, phase: i * 1.13 };
+
+    const proto = fruitProtos[i % 3];
+    if (proto) {
+      const model = proto.clone(true);
+      model.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          const mat = obj.material.clone();
+          mat.emissive = new THREE.Color(done ? '#ffd966' : '#5e3c0e');
+          mat.emissiveIntensity = done ? 1.15 : 0.22;
+          mat.roughness = Math.min(mat.roughness ?? 0.45, 0.55);
+          obj.material = mat;
+          obj.castShadow = false;
+        }
+      });
+      g.add(model);
+    } else {
+      const bud = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 18, 14),
+        new THREE.MeshStandardMaterial({
+          color: done ? '#fff2b2' : f.color || '#e87a4a',
+          emissive: done ? '#ffd966' : f.color || '#e87a4a',
+          emissiveIntensity: done ? 1.2 : 0.5,
+          roughness: 0.22,
+          metalness: 0.35
+        })
+      );
+      g.add(bud);
+    }
+
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: done ? '#fff0a6' : '#f5cb6e',
+      emissive: done ? '#ffe073' : '#e0a938',
+      emissiveIntensity: done ? 1.85 : 1.05,
+      metalness: 0.7,
+      roughness: 0.2
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, done ? 0.032 : 0.02, 10, 32), ringMat);
+    g.add(ring);
+
+    if (done) {
+      const crownStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), ringMat);
+      crownStar.position.y = 0.45;
+      g.add(crownStar);
+    }
+
+    // Generous invisible clickable hit sphere
+    const hit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.48, 10, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hit.userData = {
+      kind: 'fruit',
+      id: f.id,
+      label: `${pickText(f.title, latestLang)} (+${f.points})`,
+      baseY: p.y
+    };
+    g.add(hit);
+    targets.push(hit);
+
+    return g;
   }
 
   function setFruits(fruits, harvestedIds, lang) {
+    latestFruits = fruits || [];
     harvestedSet = new Set(harvestedIds || []);
+    latestLang = lang || latestLang;
+
     fruitMeshes.forEach((m) => {
-      scene.remove(m);
-      const idx = targets.indexOf(m);
-      if (idx >= 0) targets.splice(idx, 1);
+      fruitGroup.remove(m);
+      m.traverse((obj) => {
+        const idx = targets.indexOf(obj);
+        if (idx >= 0) targets.splice(idx, 1);
+      });
     });
     fruitMeshes.clear();
 
-    fruits.forEach((f) => {
+    latestFruits.forEach((f, i) => {
       const done = harvestedSet.has(f.id);
-      const geo = done ? new THREE.OctahedronGeometry(0.28, 0) : new THREE.SphereGeometry(0.27, 18, 14);
-      const mat = new THREE.MeshStandardMaterial({
-        color: done ? '#fff4be' : f.color || '#ffd166',
-        emissive: done ? '#ffe082' : f.color || '#ffd166',
-        emissiveIntensity: done ? 1.15 : 0.85,
-        roughness: 0.15,
-        metalness: 0.45
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      const p = f.position || { x: 0, y: 5, z: 2 };
-      mesh.position.set(p.x, p.y, p.z);
-      mesh.userData = { kind: 'fruit', id: f.id, label: `${pickText(f.title, lang)} (+${f.points})`, baseY: p.y };
-      if (!done) {
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.37, 0.032, 8, 24),
-          new THREE.MeshBasicMaterial({ color: '#ffe696', transparent: true, opacity: 0.82 })
-        );
-        mesh.add(ring);
-      }
-      scene.add(mesh);
-      targets.push(mesh);
-      fruitMeshes.set(f.id, mesh);
+      const node = buildFruitNode(f, i, done);
+      fruitGroup.add(node);
+      fruitMeshes.set(f.id, node);
     });
   }
 
@@ -564,11 +970,19 @@ export function createTreeScene(container, callbacks) {
       const idx = targets.indexOf(ch);
       if (idx >= 0) targets.splice(idx, 1);
     }
-    responses.forEach((r) => {
+    (responses || []).forEach((r) => {
       const p = r.position || { x: 0, y: 5.5, z: 2 };
       const col = PILLAR_COLORS[r.pillar] || '#ffe082';
-      const leaf = new THREE.Mesh(new THREE.OctahedronGeometry(0.21, 0), new THREE.MeshBasicMaterial({ color: col }));
-      leaf.scale.set(0.75, 1.35, 0.35);
+      const leaf = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.22, 0),
+        new THREE.MeshStandardMaterial({
+          color: col,
+          emissive: col,
+          emissiveIntensity: 1.35,
+          roughness: 0.2
+        })
+      );
+      leaf.scale.set(0.75, 1.38, 0.35);
       leaf.position.set(p.x, p.y, p.z);
       leaf.userData = { kind: 'leaf', id: r.id, label: `${r.alias || 'Anonymous'} (${r.country})`, baseY: p.y };
       leavesGroup.add(leaf);
@@ -577,25 +991,360 @@ export function createTreeScene(container, callbacks) {
   }
 
   function triggerFruitBurst(fruitId) {
-    const mesh = fruitMeshes.get(fruitId);
-    if (!mesh) return;
-    const origin = mesh.position.clone();
-    const count = 26;
+    const node = fruitMeshes.get(fruitId);
+    if (!node) return;
+    const origin = node.position.clone();
+    const count = 30;
     const positions = new Float32Array(count * 3);
     const velocities = [];
     for (let i = 0; i < count; i++) {
       positions[i * 3] = origin.x;
       positions[i * 3 + 1] = origin.y;
       positions[i * 3 + 2] = origin.z;
-      velocities.push(new THREE.Vector3((Math.random() - 0.5) * 4.2, Math.random() * 3.6 + 0.9, (Math.random() - 0.5) * 4.2));
+      velocities.push(
+        new THREE.Vector3((Math.random() - 0.5) * 4.4, Math.random() * 3.8 + 0.9, (Math.random() - 0.5) * 4.4)
+      );
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffe57f', size: 0.22, transparent: true, opacity: 1 }));
+    const pts = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        map: createSoftBokehTexture(),
+        color: '#ffe57f',
+        size: 0.34,
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
     particlesGroup.add(pts);
     activeBursts.push({ pts, velocities, age: 0 });
   }
 
+  // Extract single named child variant cleanly from multi-variant Poly Haven glTF scenes
+  function pickVariants(gltfScene, prefix, targetSize, castShadow = false) {
+    const out = [];
+    gltfScene.children.forEach((ch) => {
+      if (!prefix || ch.name.startsWith(prefix)) {
+        out.push(normalizeModel(ch.clone(true), targetSize, true, castShadow));
+      }
+    });
+    if (!out.length) out.push(normalizeModel(gltfScene.clone(true), targetSize, true, castShadow));
+    return out;
+  }
+
+  // Parallel Hyper-Realistic Asset Loading (non-blocking & fault-tolerant)
+  const loadTasks = [
+    // 1. 360° Golden-Hour ACES-Tonemapped Sunset Sky & Safe PMREM Reflections
+    texLoader.loadAsync('/media/hdri/sunset-sky-360.jpg').then((skyTex) => {
+      if (disposed) {
+        skyTex.dispose();
+        return;
+      }
+      skyTex.colorSpace = THREE.SRGBColorSpace;
+      skyTex.mapping = THREE.EquirectangularReflectionMapping;
+      scene.background = skyTex;
+      scene.remove(fallbackSkyDome);
+      if (!isSoftwareGpu) {
+        try {
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          pmrem.compileEquirectangularShader();
+          const envRT = pmrem.fromEquirectangular(skyTex);
+          scene.environment = envRT.texture;
+          scene.environmentIntensity = 0.85;
+          pmrem.dispose();
+        } catch {
+          // Direct lighting rig remains active if PMREM is unavailable
+        }
+      }
+    }),
+
+    // 2. Hero Sculpted Tree of Life + Reflecting Pool GLB
+    gltfLoader.loadAsync('/media/models/tree-of-life.glb').then((gltf) => {
+      if (disposed) return;
+      const root = gltf.scene;
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.castShadow = obj.name !== 'PLAZA_Reflection' && obj.name !== 'PLAZA_Tree_Soil';
+        obj.receiveShadow = true;
+        if (obj.name === 'PLAZA_Reflection' || obj.parent?.name === 'PLAZA_Reflection') {
+          obj.position.y += 0.135;
+          obj.material = new THREE.MeshStandardMaterial({
+            color: '#2e8da6',
+            emissive: '#144c5e',
+            emissiveIntensity: 0.42,
+            roughness: 0.12,
+            metalness: isSoftwareGpu ? 0.1 : 0.38,
+            normalMap: rippleNormalTex,
+            normalScale: new THREE.Vector2(0.22, 0.22),
+            side: THREE.DoubleSide
+          });
+          return;
+        }
+        if (obj.name === 'PLAZA_Pool_Edge' || obj.parent?.name === 'PLAZA_Pool_Edge') {
+          obj.position.y += 0.13;
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (!m) return;
+          if (/oak bark/i.test(m.name || '')) {
+            m.map = oakBarkPbr.map;
+            m.normalMap = oakBarkPbr.normalMap;
+            m.normalScale = new THREE.Vector2(1.1, 1.1);
+            m.roughnessMap = oakBarkPbr.roughnessMap;
+            m.roughness = 0.92;
+            m.needsUpdate = true;
+          } else if (/travertine/i.test(m.name || '')) {
+            m.map = marblePbr.map;
+            m.normalMap = marblePbr.normalMap;
+            m.normalScale = new THREE.Vector2(0.4, 0.4);
+            m.roughness = 0.45;
+            m.needsUpdate = true;
+          }
+          if (m.map) m.map.anisotropy = maxAniso;
+        });
+      });
+      scene.remove(tempTreeGroup);
+      scene.add(root);
+    }),
+
+    // 3. Surrounding 3D Botanical Garden Trees GLB
+    gltfLoader.loadAsync('/media/models/courtyard-trees.glb').then((gltf) => {
+      if (disposed) return;
+      enableShadowsAndAniso(gltf.scene, false, true);
+      scene.add(gltf.scene);
+    }),
+
+    // 4. Porcelain & Champagne-Gold PEACEVERSE Dove Monument
+    gltfLoader.loadAsync('/media/models/dove-monument.glb').then((gltf) => {
+      if (disposed) return;
+      const mon = normalizeModel(gltf.scene, 3.2, true);
+      mon.position.set(-4.6, 0.14, 6.1);
+      mon.lookAt(0, 1.2, 13.5);
+      const monHit = new THREE.Mesh(
+        new THREE.SphereGeometry(1.15, 10, 8),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      monHit.position.set(0, 1.5, 0);
+      monHit.userData = { kind: 'dove', label: 'Peace Dove Monument · Audio Clue' };
+      mon.add(monHit);
+      targets.push(monHit);
+      scene.add(mon);
+    }),
+
+    // 5. Real Animated Flying Companion Peace Dove (Stork.glb morph-target flight!)
+    gltfLoader.loadAsync('/media/models/flying-dove.glb').then((gltf) => {
+      if (disposed) return;
+      const rawBird = gltf.scene;
+      // Scale relative to raw wingspan (~196.8 units) -> 1.48m majestic wingspan
+      const box = new THREE.Box3().setFromObject(rawBird);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 1);
+      const sc = 1.48 / maxDim;
+      rawBird.scale.setScalar(sc);
+      const pearlMat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.45,
+        metalness: 0.0,
+        emissive: '#f5ecd4',
+        emissiveIntensity: 0.85,
+        side: THREE.DoubleSide,
+        vertexColors: false
+      });
+      rawBird.traverse((o) => {
+        if (o.isMesh) {
+          if (o.geometry) {
+            o.geometry.deleteAttribute('color');
+            if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+          }
+          o.material = pearlMat;
+          o.castShadow = false;
+        }
+      });
+      doveGroup.remove(tempDoveGroup);
+      doveGroup.add(rawBird);
+      addGlowSprite(doveGroup, 0, 0.05, 0, '#fff4d6', 1.25, 0.38);
+      if (gltf.animations && gltf.animations.length) {
+        doveMixer = new THREE.AnimationMixer(rawBird);
+        const action = doveMixer.clipAction(gltf.animations[0]);
+        action.timeScale = 0.92;
+        action.play();
+      }
+    }),
+
+    // 6. Photogrammetry Peace Fruits (Pomegranate, Apple, single Asian Pear)
+    Promise.allSettled([
+      gltfLoader.loadAsync('/media/models/fruit-pomegranate/food_pomegranate_01_1k.gltf'),
+      gltfLoader.loadAsync('/media/models/fruit-apple/food_apple_01_1k.gltf'),
+      gltfLoader.loadAsync('/media/models/fruit-pear/food_pears_asian_01_1k.gltf')
+    ]).then((res) => {
+      if (disposed) return;
+      if (res[0].status === 'fulfilled') fruitProtos[0] = normalizeModel(res[0].value.scene, 0.54, false, false);
+      if (res[1].status === 'fulfilled') fruitProtos[1] = normalizeModel(res[1].value.scene, 0.50, false, false);
+      if (res[2].status === 'fulfilled') {
+        const pears = pickVariants(res[2].value.scene, 'food_pears_asian_01_a', 0.54, false);
+        fruitProtos[2] = pears[0];
+      }
+      if (latestFruits.length) setFruits(latestFruits, Array.from(harvestedSet), latestLang);
+    }),
+
+    // 7. Ferns encircling reflecting pool & pavilion edges
+    gltfLoader.loadAsync('/media/models/fern/fern_02_1k.gltf').then((gltf) => {
+      if (disposed) return;
+      const variants = [
+        ...pickVariants(gltf.scene, 'fern_02_a', 1.05, false),
+        ...pickVariants(gltf.scene, 'fern_02_d', 1.05, false)
+      ];
+      for (let i = 0; i < 12; i++) {
+        const isInner = i < 8;
+        const a = (i / (isInner ? 8 : 4)) * Math.PI * 2 + (isInner ? 0.25 : 0.62);
+        const r = isInner ? 3.85 + (i % 2) * 0.25 : 13.8 + (i % 2) * 0.4;
+        const fern = variants[i % variants.length].clone(true);
+        fern.position.set(Math.cos(a) * r, isInner ? 0.14 : 0.02, Math.sin(a) * r);
+        fern.rotation.y = a + Math.PI * 0.4;
+        fern.scale.multiplyScalar(0.88 + (i % 3) * 0.16);
+        propsGroup.add(fern);
+      }
+    }),
+
+    // 8. Lush Botanical Shrubs framing outer pavilion promenade
+    gltfLoader.loadAsync('/media/models/shrub/shrub_03_1k.gltf').then((gltf) => {
+      if (disposed) return;
+      const variants = [
+        ...pickVariants(gltf.scene, 'shrub_03_c', 1.75, false),
+        ...pickVariants(gltf.scene, 'shrub_03_d', 1.75, false)
+      ];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.22;
+        const r = 15.1 + (i % 2) * 0.45;
+        const sh = variants[i % variants.length].clone(true);
+        sh.position.set(Math.cos(a) * r, 0.0, Math.sin(a) * r);
+        sh.rotation.y = a * 2.1;
+        propsGroup.add(sh);
+      }
+    }),
+
+    // 9. Mossy Garden Rocks around reflecting pool & promenade borders
+    gltfLoader.loadAsync('/media/models/moss-rocks/rock_moss_set_01_1k.gltf').then((gltf) => {
+      if (disposed) return;
+      const variants = pickVariants(gltf.scene, 'rock_moss_set_01_rock03', 1.15, false);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.52;
+        const r = i % 2 === 0 ? 4.35 : 14.2;
+        const rk = variants[0].clone(true);
+        rk.position.set(Math.cos(a) * r, i % 2 === 0 ? 0.12 : 0.0, Math.sin(a) * r);
+        rk.rotation.y = a * 1.7;
+        rk.scale.multiplyScalar(0.85 + (i % 2) * 0.2);
+        propsGroup.add(rk);
+      }
+    }),
+
+    // 10. 4 Painted Wooden Sanctuary Benches facing the Tree of Life
+    gltfLoader.loadAsync('/media/models/bench/painted_wooden_bench_1k.gltf').then((gltf) => {
+      if (disposed) return;
+      const benchProto = normalizeModel(gltf.scene, 1.95, true);
+      [0.85, 2.32, 3.95, 5.42].forEach((a) => {
+        const b = benchProto.clone(true);
+        b.position.set(Math.cos(a) * 6.85, 0.14, Math.sin(a) * 6.85);
+        b.lookAt(0, 0.14, 0);
+        propsGroup.add(b);
+      });
+    }),
+
+    // 11. 6 Heritage Wrought-Iron Street Lamps flanking the Gate & Promenade
+    gltfLoader.loadAsync('/media/models/street-lamp/street_lamp_01_1k.gltf').then((gltf) => {
+      if (disposed) return;
+      gltf.scene.traverse((o) => {
+        if (o.isMesh && o.material && /bulb/i.test(o.material.name || '')) {
+          o.material = o.material.clone();
+          o.material.emissive = new THREE.Color('#ffd37a');
+          o.material.emissiveIntensity = 2.6;
+        }
+      });
+      const lampProto = normalizeModel(gltf.scene, 4.3, true);
+      const heroLampPositions = [
+        [-3.45, 0.02, -12.9],
+        [3.45, 0.02, -12.9]
+      ];
+      heroLampPositions.forEach(([x, y, z]) => {
+        const lp = lampProto.clone(true);
+        lp.position.set(x, y, z);
+        lp.lookAt(0, y, 0);
+        propsGroup.add(lp);
+        addGlowSprite(propsGroup, x, y + 3.62, z, '#ffcf70', 1.55, 0.74);
+      });
+      const bollardPositions = [
+        [-13.8, 0.02, 0.0],
+        [13.8, 0.02, 0.0],
+        [-9.6, 0.02, 10.4],
+        [9.6, 0.02, 10.4]
+      ];
+      bollardPositions.forEach(([x, y, z]) => {
+        const b = new THREE.Group();
+        b.position.set(x, y, z);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.34, 10), marbleMat);
+        base.position.y = 0.17;
+        b.add(base);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.3, 10), bronzeMat);
+        post.position.y = 1.48;
+        b.add(post);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), sconceGlassMat);
+        globe.position.y = 2.75;
+        b.add(globe);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.16, 10), bronzeMat);
+        cap.position.y = 2.98;
+        b.add(cap);
+        addGlowSprite(b, 0, 2.75, 0, '#ffcf70', 1.25, 0.68);
+        propsGroup.add(b);
+      });
+    }),
+
+    // 12. Antique Brass Diya Lanterns placed beside every pavilion
+    gltfLoader.loadAsync('/media/models/brass-lantern/brass_diya_lantern_1k.gltf').then((gltf) => {
+      if (disposed) return;
+      gltf.scene.traverse((o) => {
+        if (o.isMesh && o.material && /flame/i.test(o.material.name || '')) {
+          o.material = o.material.clone();
+          o.material.emissive = new THREE.Color('#ffaa28');
+          o.material.emissiveIntensity = 2.6;
+        }
+      });
+      const bodyNode = gltf.scene.getObjectByName('brass_diya_lantern') || gltf.scene;
+      bodyNode.traverse((o) => {
+        if (o.isMesh && o.material && !/flame|glass/i.test(o.material.name || '')) {
+          o.material = new THREE.MeshStandardMaterial({
+            color: '#dbb35c',
+            emissive: '#6e4912',
+            emissiveIntensity: isSoftwareGpu ? 0.55 : 0.22,
+            roughness: 0.36,
+            metalness: isSoftwareGpu ? 0.25 : 0.65
+          });
+        }
+      });
+      const heroLantern = normalizeModel(bodyNode.clone(true), 0.56, true, false);
+      [[-2.2, 0.14, 7.8], [2.2, 0.14, 7.8]].forEach(([x, y, z]) => {
+        const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.92, 12), marbleMat);
+        ped.position.set(x, y + 0.46, z);
+        ped.receiveShadow = true;
+        propsGroup.add(ped);
+        const lan = heroLantern.clone(true);
+        lan.position.set(x, y + 0.92, z);
+        propsGroup.add(lan);
+        addGlowSprite(propsGroup, x, y + 1.22, z, '#ffbe55', 0.85, 0.72);
+      });
+    })
+  ];
+
+  Promise.allSettled(loadTasks).then(() => {
+    if (!disposed) {
+      if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+      callbacks.onAssetsReady?.();
+    }
+  });
+
+  // Camera & Movement
   let mode = 'orbit';
   let flyAnim = null;
   let tourAngle = 0;
@@ -615,23 +1364,23 @@ export function createTreeScene(container, callbacks) {
 
   function teleportTo(dest, branches = []) {
     if (dest === 'center-tree') {
-      flyTo([0.4, 4.6, 15.2], [0, 4.3, 0]);
+      flyTo([0.6, 4.7, 15.6], [0, 4.1, 0]);
     } else if (dest === 'etwinning-gate') {
-      flyTo([0, 3.0, -7.8], [0, 2.7, -14.2]);
+      flyTo([0, 3.1, -7.8], [0, 2.9, -14.2]);
     } else if (dest === 'ebulletins') {
-      flyTo([-3.4, 2.4, -1.2], [-6.6, 1.8, -2.5]);
+      flyTo([-3.2, 2.4, -1.1], [-6.4, 1.9, -2.5]);
     } else if (dest === 'teams') {
-      flyTo([-2.8, 2.4, 2.4], [-5.6, 1.8, 4.8]);
+      flyTo([-2.6, 2.4, 2.2], [-5.5, 1.9, 4.4]);
     } else if (dest === 'studio') {
-      flyTo([2.8, 2.4, 2.4], [5.6, 1.8, 4.8]);
+      flyTo([2.6, 2.4, 2.2], [5.5, 1.9, 4.4]);
     } else if (dest === 'card') {
-      flyTo([3.4, 2.4, -1.2], [6.6, 1.8, -2.5]);
+      flyTo([3.2, 2.4, -1.1], [6.4, 1.9, -2.5]);
     } else {
       const b = branches.find((x) => x.id === dest);
       if (b && b.position) {
         const { x, y, z } = b.position;
         const dir = new THREE.Vector3(x, 0, z).normalize();
-        flyTo([x + dir.x * 5.0, y + 1.0, z + dir.z * 5.0], [x, y, z]);
+        flyTo([x + dir.x * 5.2, y + 1.0, z + dir.z * 5.2], [x, y, z]);
       }
     }
   }
@@ -650,6 +1399,7 @@ export function createTreeScene(container, callbacks) {
     keys[k] = active;
   }
 
+  // Pointer Raycasting
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let downX = 0;
@@ -713,46 +1463,84 @@ export function createTreeScene(container, callbacks) {
 
   const clock = new THREE.Clock();
   const desiredDovePos = new THREE.Vector3();
+  let frameTimer = null;
+  let lastFrameTime = performance.now();
+
+  function scheduleNext() {
+    if (disposed) return;
+    const now = performance.now();
+    const gap = now - lastFrameTime;
+    lastFrameTime = now;
+    if (isSoftwareGpu) {
+      frameTimer = setTimeout(() => {
+        frameTimer = null;
+        if (!disposed) requestAnimationFrame(animate);
+      }, 240);
+    } else if (gap > 140) {
+      frameTimer = setTimeout(() => {
+        frameTimer = null;
+        if (!disposed) requestAnimationFrame(animate);
+      }, 80);
+    } else {
+      requestAnimationFrame(animate);
+    }
+  }
 
   function animate() {
     if (disposed) return;
-    requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.getElapsedTime();
 
-    centerPortalRing.scale.setScalar(1 + Math.sin(t * 2.2) * 0.035);
-    gateStars.rotation.z = t * 0.45;
-    gateGoldRing.rotation.z = -t * 0.25;
-    fireflies.rotation.y = t * 0.035;
-    skyDome.rotation.y = t * 0.004;
+    // Gentle living water ripple scroll
+    rippleNormalTex.offset.x = t * 0.025;
+    rippleNormalTex.offset.y = Math.sin(t * 0.35) * 0.04 + t * 0.015;
+
+    centerPortalRing.scale.setScalar(1 + Math.sin(t * 2.0) * 0.018);
+    gateStars.rotation.z = t * 0.38;
+    gateInnerRing.rotation.z = -t * 0.22;
+    fireflies.rotation.y = t * 0.028;
+    beamGroup.rotation.y = Math.sin(t * 0.14) * 0.12;
+
+    flickeringFlames.forEach((fl, i) => {
+      const s = 0.88 + Math.sin(t * 9.5 + i * 1.9) * 0.16;
+      fl.scale.setScalar(s);
+    });
 
     branchOrbs.forEach((orb, idx) => {
-      orb.position.y = orb.userData.baseY + Math.sin(t * 1.9 + idx.length) * 0.1;
+      orb.position.y = orb.userData.baseY + Math.sin(t * 1.9 + idx.length) * 0.09;
+      orb.rotation.y = t * 0.8;
     });
-    fruitMeshes.forEach((fm, idx) => {
-      fm.position.y = fm.userData.baseY + Math.sin(t * 2.6 + idx.charCodeAt(idx.length - 1)) * 0.09;
-      fm.rotation.y = t * 1.1;
+
+    fruitMeshes.forEach((fm) => {
+      fm.position.y = fm.userData.baseY + Math.sin(t * 2.3 + fm.userData.phase) * 0.085;
+      fm.rotation.y = t * 0.72 + fm.userData.phase;
     });
+
     leavesGroup.children.forEach((lf, i) => {
       lf.rotation.y = t * 0.9 + i;
       lf.position.y = lf.userData.baseY + Math.sin(t * 1.6 + i) * 0.07;
     });
 
-    // Accompanying 3D Peace Dove
+    // Accompanying Animated 3D Peace Dove
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
     desiredDovePos
       .copy(camera.position)
-      .addScaledVector(fwd, 5.2)
-      .addScaledVector(right, 2.0 + Math.sin(t * 0.9) * 0.45)
-      .add(new THREE.Vector3(0, 1.1 + Math.sin(t * 2.4) * 0.22, 0));
-    doveGroup.position.lerp(desiredDovePos, Math.min(1, dt * 2.8));
-    doveGroup.lookAt(camera.position.x + Math.sin(t) * 0.35, camera.position.y + 0.55, camera.position.z);
-    const flap = Math.sin(t * 8.2) * 0.55;
-    leftWing.rotation.z = Math.PI / 2 + flap;
-    rightWing.rotation.z = -Math.PI / 2 - flap;
+      .addScaledVector(fwd, 5.4)
+      .addScaledVector(right, 2.25 + Math.sin(t * 0.85) * 0.5)
+      .add(new THREE.Vector3(0, 1.15 + Math.sin(t * 2.2) * 0.24, 0));
+    doveGroup.position.lerp(desiredDovePos, Math.min(1, dt * 2.6));
+    doveGroup.lookAt(camera.position.x + Math.sin(t * 0.7) * 0.8, camera.position.y + 0.65, camera.position.z);
 
-    // Harvest sparkle bursts
+    if (doveMixer) {
+      doveMixer.update(dt);
+    } else {
+      const flap = Math.sin(t * 7.8) * 0.52;
+      tempLW.rotation.z = Math.PI / 2 + flap;
+      tempRW.rotation.z = -Math.PI / 2 - flap;
+    }
+
+    // Harvest Sparkle Bursts
     for (let i = activeBursts.length - 1; i >= 0; i--) {
       const b = activeBursts[i];
       b.age += dt;
@@ -764,8 +1552,8 @@ export function createTreeScene(container, callbacks) {
         b.velocities[p].y -= 4.2 * dt;
       }
       b.pts.geometry.attributes.position.needsUpdate = true;
-      b.pts.material.opacity = Math.max(0, 1 - b.age / 1.2);
-      if (b.age > 1.25) {
+      b.pts.material.opacity = Math.max(0, 1 - b.age / 1.25);
+      if (b.age > 1.3) {
         particlesGroup.remove(b.pts);
         b.pts.geometry.dispose();
         b.pts.material.dispose();
@@ -780,10 +1568,9 @@ export function createTreeScene(container, callbacks) {
       controls.target.lerpVectors(flyAnim.startTarget, flyAnim.endTarget, ease);
       if (flyAnim.t >= 1) flyAnim = null;
     } else if (mode === 'tour') {
-      // Smooth 360° circular promenade around the Tree & all 9 TwinSpace cover pavilions
-      tourAngle += dt * 0.19;
-      camera.position.set(Math.sin(tourAngle) * 14.2, 3.2 + Math.sin(tourAngle * 1.5) * 0.85, Math.cos(tourAngle) * 14.2);
-      camera.lookAt(0, 3.2, 0);
+      tourAngle += dt * 0.17;
+      camera.position.set(Math.sin(tourAngle) * 14.3, 3.3 + Math.sin(tourAngle * 1.5) * 0.85, Math.cos(tourAngle) * 14.3);
+      camera.lookAt(0, 3.1, 0);
     } else if (mode === 'walk') {
       const f = (keys.forward ? 1 : 0) - (keys.back ? 1 : 0);
       const s = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -800,6 +1587,7 @@ export function createTreeScene(container, callbacks) {
 
     controls.update();
     renderer.render(scene, camera);
+    scheduleNext();
   }
   animate();
 
@@ -814,6 +1602,10 @@ export function createTreeScene(container, callbacks) {
     setMoveKey,
     dispose: () => {
       disposed = true;
+      if (frameTimer !== null) {
+        clearTimeout(frameTimer);
+        frameTimer = null;
+      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
@@ -835,7 +1627,7 @@ function createFallback25DScene(container, callbacks) {
   let branchesData = [];
   let fruitsData = [];
   let harvestedSet = new Set();
-  let langRef = 'tr';
+  let langRef = 'en';
 
   function render() {
     if (!layer) return;

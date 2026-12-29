@@ -1,9 +1,11 @@
 {
   "filename": "PEACEVERSE-Tree-Portal-V5.apk",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "packageId": "org.peaceverse.treeportal",
-  "sizeBytes": 78494,
-  "sha256": "919729865ab387d6604d8a32c2ebf96be6b8c6871a37cdf1fb5214723391b791",
-  "permissions": ["INTERNET"],
-  "builtAt": "2026-12-29T20:01:04Z"
+  "sizeBytes": 78470,
+  "sha256": "672ad3daf6fbbc173757af3549ab4a415ca8efe19129682907a31ee2bc1b9955",
+  "permissions": [
+    "INTERNET"
+  ],
+  "builtAt": "2026-12-29T20:37:33Z"
 }
