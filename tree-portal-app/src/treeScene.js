@@ -1312,16 +1312,33 @@ export function createTreeScene(container, callbacks = {}) {
         }
       });
       const bodyNode = gltf.scene.getObjectByName('brass_diya_lantern') || gltf.scene;
+      const warmBrassMat = new THREE.MeshStandardMaterial({
+        color: '#e6c06a',
+        emissive: '#8a5d18',
+        emissiveIntensity: isSoftwareGpu ? 0.65 : 0.28,
+        roughness: 0.34,
+        metalness: isSoftwareGpu ? 0.22 : 0.62
+      });
+      const warmLanternGlassMat = new THREE.MeshStandardMaterial({
+        color: '#ffebb0',
+        emissive: '#ffaa2e',
+        emissiveIntensity: isSoftwareGpu ? 1.55 : 1.35,
+        roughness: 0.16,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.78
+      });
+      const warmFlameMat = new THREE.MeshBasicMaterial({ color: '#fff3b8' });
+
       bodyNode.traverse((o) => {
-        if (o.isMesh && o.material && !/flame|glass/i.test(o.material.name || '')) {
-          o.material = new THREE.MeshStandardMaterial({
-            color: '#dbb35c',
-            emissive: '#6e4912',
-            emissiveIntensity: isSoftwareGpu ? 0.55 : 0.22,
-            roughness: 0.36,
-            metalness: isSoftwareGpu ? 0.25 : 0.65
-          });
-        }
+        if (!o.isMesh || !o.material) return;
+        const swapMat = (m) => {
+          const nm = m?.name || '';
+          if (/flame/i.test(nm)) return warmFlameMat;
+          if (/glass/i.test(nm)) return warmLanternGlassMat;
+          return warmBrassMat;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(swapMat) : swapMat(o.material);
       });
       const heroLantern = normalizeModel(bodyNode.clone(true), 0.56, true, false);
       [[-2.2, 0.14, 7.8], [2.2, 0.14, 7.8]].forEach(([x, y, z]) => {

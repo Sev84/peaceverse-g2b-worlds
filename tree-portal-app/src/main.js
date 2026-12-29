@@ -24,6 +24,7 @@ const state = {
   view: 'tree', // 'tree' | 'ebulletins' | 'teams' | 'studio' | 'wall' | 'rank' | 'card' | 'install' | 'notes' | 'etwinning'
   modal: null,  // { kind: 'branch'|'fruit'|'leaf', id }
   showEntry: true,
+  showEntryDemo: false,
   zoomingIn: false,
   sceneMode: 'orbit',
   sceneReady: false,
@@ -249,7 +250,88 @@ function handleSceneSelect(target) {
   }
 }
 
-function triggerPosterZoomEnter(savePassport = true) {
+function closeEntryDemoModal() {
+  state.showEntryDemo = false;
+  const v = document.getElementById('entry-demo-video');
+  if (v) v.pause();
+  ambientAudio.setSuspended(false);
+  const mr = document.getElementById('demo-modal-root');
+  if (mr) mr.innerHTML = '';
+}
+
+function renderHowStepsHtml(d) {
+  const steps = d.howSteps || [];
+  return `<div class="how-strip">${steps.map((s) => `
+    <div class="how-step">
+      <span class="how-icon">${esc(s.icon)}</span>
+      <div>
+        <strong>${esc(s.title)}</strong>
+        <small>${esc(s.desc)}</small>
+      </div>
+    </div>
+  `).join('')}</div>`;
+}
+
+function bindVideoAudioSync(videoEl) {
+  if (!videoEl) return;
+  videoEl.addEventListener('play', () => ambientAudio.setSuspended(true));
+  videoEl.addEventListener('pause', () => ambientAudio.setSuspended(false));
+  videoEl.addEventListener('ended', () => ambientAudio.setSuspended(false));
+}
+
+function openEntryDemoModal() {
+  state.showEntryDemo = true;
+  const mr = document.getElementById('demo-modal-root');
+  if (!mr) return;
+  const d = t();
+  mr.innerHTML = `
+    <div class="demo-modal-backdrop" id="entry-demo-backdrop">
+      <div class="drawer demo-modal" role="dialog" aria-modal="true" aria-label="${esc(d.demoTitle)}">
+        <div class="drawer-head">
+          <div>
+            <h2>${esc(d.demoTitle)}</h2>
+            <p>${esc(d.demoSub)}</p>
+          </div>
+          <button class="close-btn" id="entry-demo-close" aria-label="${esc(d.close)}">×</button>
+        </div>
+        <div class="demo-video-wrap">
+          <video id="entry-demo-video" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4"></video>
+        </div>
+        ${renderHowStepsHtml(d)}
+        <div class="btn-row" style="justify-content:center;margin-top:14px">
+          <button type="button" class="btn-primary" id="demo-enter-btn">${esc(d.demoStartBtn)}</button>
+          <button type="button" class="btn-secondary" id="demo-tour-btn">${esc(d.demoTourBtn)}</button>
+        </div>
+      </div>
+    </div>
+  `;
+  const vid = mr.querySelector('#entry-demo-video');
+  bindVideoAudioSync(vid);
+  vid?.play?.().catch(() => null);
+  mr.querySelector('#entry-demo-close').onclick = closeEntryDemoModal;
+  mr.querySelector('#entry-demo-backdrop').onclick = (e) => {
+    if (e.target.id === 'entry-demo-backdrop') closeEntryDemoModal();
+  };
+  mr.querySelector('#demo-enter-btn').onclick = () => {
+    closeEntryDemoModal();
+    if (state.showEntry) triggerPosterZoomEnter(true);
+    else { state.view = 'tree'; state.modal = null; treeScene?.teleportTo('center-tree'); renderDrawer(); renderChrome(); }
+  };
+  mr.querySelector('#demo-tour-btn').onclick = () => {
+    closeEntryDemoModal();
+    state.sceneMode = 'tour';
+    if (state.showEntry) {
+      triggerPosterZoomEnter(true, 'tour');
+    } else {
+      state.view = 'tree'; state.modal = null;
+      treeScene?.setMode('tour');
+      renderDrawer(); renderChrome();
+    }
+  };
+}
+
+function triggerPosterZoomEnter(savePassport = true, startMode = null) {
+  closeEntryDemoModal();
   ambientAudio.unlock();
   if (savePassport) {
     state.explorer.januaryTasks.add('jan-passport');
@@ -263,7 +345,12 @@ function triggerPosterZoomEnter(savePassport = true) {
     state.showEntry = false;
     state.zoomingIn = false;
     if (ov) ov.remove();
-    treeScene?.teleportTo('center-tree');
+    if (startMode === 'tour') {
+      state.sceneMode = 'tour';
+      treeScene?.setMode('tour');
+    } else {
+      treeScene?.teleportTo('center-tree');
+    }
     state.doveBubble = t().doveWelcome;
     renderChrome();
   }, 680);
@@ -285,6 +372,7 @@ function buildShell() {
     <nav class="hud-bar" id="hud-bar"></nav>
     <div id="drawer-root"></div>
     <div id="entry-root"></div>
+    <div id="demo-modal-root"></div>
     <div id="toast-root"></div>
   `;
 
@@ -330,7 +418,8 @@ function renderChrome() {
       ['wall', d.navWall],
       ['rank', d.navRank],
       ['card', d.navCard],
-      ['install', d.navInstall]
+      ['install', d.navInstall],
+      ['demo', d.navDemo]
     ];
     const ms = state.musicState || { playing: false, muted: false, waitingForGesture: false };
     const musicCls = ms.playing ? 'active' : ms.waitingForGesture && !ms.muted ? 'waiting' : '';
@@ -457,15 +546,27 @@ function renderEntryOverlay() {
   root.innerHTML = `
     <div class="entry-overlay" id="entry-overlay">
       <div class="entry-card">
-        <div class="poster-portal" id="poster-zoom-trigger">
-          <img class="poster-img" src="/media/gallery/peace-4125945016.jpg" alt="PEACEVERSE Poster" />
-          <div class="poster-portal-shade">
-            <img class="crest" src="/media/project-logo.jpg" alt="PEACEVERSE Selected Logo" />
-            <p class="eyebrow">${esc(d.enterEyebrow)}</p>
-            <h1>${esc(d.enterTitle)}</h1>
-            <p class="lead">${esc(d.enterLead)}</p>
-            <button class="btn-primary" id="poster-zoom-btn" type="button">${esc(d.zoomEnterBtn)}</button>
+        <div class="entry-visual-col">
+          <div class="poster-portal" id="poster-zoom-trigger">
+            <img class="poster-img" src="/media/gallery/peace-4125945016.jpg" alt="PEACEVERSE Poster" />
+            <div class="poster-portal-shade">
+              <img class="crest" src="/media/project-logo.jpg" alt="PEACEVERSE Selected Logo" />
+              <p class="eyebrow">${esc(d.enterEyebrow)}</p>
+              <h1>${esc(d.enterTitle)}</h1>
+              <p class="lead">${esc(d.enterLead)}</p>
+              <button class="btn-primary" id="poster-zoom-btn" type="button">${esc(d.zoomEnterBtn)}</button>
+            </div>
           </div>
+          <button type="button" class="demo-preview-card" id="entry-demo-card">
+            <div class="demo-thumb-wrap">
+              <img src="/media/covers/cover-results.jpg" alt="${esc(d.demoTitle)}" />
+              <span class="demo-play-badge" aria-hidden="true">▶</span>
+            </div>
+            <div class="demo-card-copy">
+              <strong>${esc(d.demoBtnLabel)}</strong>
+              <small>${esc(d.demoCardHint)}</small>
+            </div>
+          </button>
         </div>
         <form class="passport-form" id="passport-form">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
@@ -505,6 +606,7 @@ function renderEntryOverlay() {
           ${state.authError ? `<div class="notice-box" style="margin-top:8px">${esc(state.authError)} <a href="${esc(getStandaloneUrl())}" target="_blank" rel="noopener noreferrer">${esc(d.openInBrowser)} ↗</a></div>` : ''}
           <p class="small-note">🛡️ ${esc(d.privacyNotice)}</p>
         </form>
+        ${renderHowStepsHtml(d)}
       </div>
     </div>
   `;
@@ -518,6 +620,7 @@ function renderEntryOverlay() {
     triggerPosterZoomEnter(true);
   };
   root.querySelector('#poster-zoom-btn').onclick = () => triggerPosterZoomEnter(true);
+  root.querySelector('#entry-demo-card')?.addEventListener('click', openEntryDemoModal);
   root.querySelector('#entry-guest').onclick = () => triggerPosterZoomEnter(false);
   root.querySelector('#entry-google').onclick = async () => {
     try {
@@ -845,6 +948,19 @@ function renderDrawer() {
         </div>
       </div>
     `;
+  } else if (state.view === 'demo') {
+    title = d.demoTitle;
+    sub = d.demoSub;
+    body = `
+      <div class="demo-video-wrap">
+        <video id="demo-video-player" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4"></video>
+      </div>
+      ${renderHowStepsHtml(d)}
+      <div class="btn-row" style="justify-content:center;margin-top:14px">
+        <button type="button" class="btn-primary" id="drawer-demo-enter">${esc(d.demoStartBtn)}</button>
+        <button type="button" class="btn-secondary" id="drawer-demo-tour">${esc(d.demoTourBtn)}</button>
+      </div>
+    `;
   } else if (state.view === 'install') {
     title = d.installTitle;
     sub = d.installSub;
@@ -944,6 +1060,9 @@ function renderDrawer() {
   `;
 
   const closeAll = () => {
+    const dv = root.querySelector('#demo-video-player');
+    if (dv) dv.pause();
+    ambientAudio.setSuspended(false);
     state.modal = null;
     if (state.view !== 'tree') state.view = 'tree';
     renderDrawer();
@@ -953,6 +1072,23 @@ function renderDrawer() {
   root.querySelector('#drawer-bg').onclick = (e) => { if (e.target.id === 'drawer-bg') closeAll(); };
 
   bindDrawerEvents(root, closeAll);
+
+  // Bind demo drawer video & quick buttons
+  if (state.view === 'demo' && !state.modal) {
+    const dv = root.querySelector('#demo-video-player');
+    bindVideoAudioSync(dv);
+    dv?.play?.().catch(() => null);
+    root.querySelector('#drawer-demo-enter')?.addEventListener('click', () => {
+      closeAll();
+      treeScene?.teleportTo('center-tree');
+    });
+    root.querySelector('#drawer-demo-tour')?.addEventListener('click', () => {
+      closeAll();
+      state.sceneMode = 'tour';
+      treeScene?.setMode('tour');
+      renderChrome();
+    });
+  }
 
   // Lazy-render canvas previews when those views open
   if (state.view === 'card' && !state.modal) refreshCardPreview();
@@ -1285,5 +1421,9 @@ async function boot() {
     showToast('Portal could not load. Please refresh.');
   }
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.showEntryDemo) closeEntryDemoModal();
+});
 
 boot();

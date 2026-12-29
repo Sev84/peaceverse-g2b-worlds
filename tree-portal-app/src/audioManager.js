@@ -12,12 +12,14 @@ export function createAmbientAudio(src = '/media/ambient.mp3') {
   let userMuted = false;
   let waitingForGesture = false;
   let ducked = false;
+  let suspended = false;
+  let wasPlayingBeforeSuspend = false;
   let fadeTimer = null;
   let gestureBound = false;
   const listeners = new Set();
 
   function getState() {
-    return { playing, muted: userMuted, waitingForGesture, ducked };
+    return { playing, muted: userMuted, waitingForGesture, ducked, suspended };
   }
 
   function emit() {
@@ -72,6 +74,7 @@ export function createAmbientAudio(src = '/media/ambient.mp3') {
   function onFirstGesture(e) {
     // Let explicit music button click handle toggling cleanly without racing
     if (e?.target?.closest?.('#music-btn')) return;
+    if (suspended) return;
     if (!userMuted && !playing) {
       unlock();
     }
@@ -86,7 +89,7 @@ export function createAmbientAudio(src = '/media/ambient.mp3') {
   }
 
   async function tryPlay() {
-    if (userMuted) return false;
+    if (userMuted || suspended) return false;
     try {
       await audio.play();
       playing = true;
@@ -105,18 +108,19 @@ export function createAmbientAudio(src = '/media/ambient.mp3') {
   }
 
   function startAuto() {
-    if (userMuted || playing) return;
+    if (userMuted || playing || suspended) return;
     void tryPlay();
   }
 
   function unlock() {
-    if (userMuted || playing) return;
+    if (userMuted || playing || suspended) return;
     void tryPlay();
   }
 
   function toggle() {
     if (playing && !userMuted) {
       userMuted = true;
+      wasPlayingBeforeSuspend = false;
       waitingForGesture = false;
       removeGestureListeners();
       fadeTo(0, 320, () => {
@@ -131,13 +135,30 @@ export function createAmbientAudio(src = '/media/ambient.mp3') {
       return;
     }
     userMuted = false;
+    suspended = false;
     void tryPlay();
   }
 
   function setDucked(active) {
     ducked = Boolean(active);
-    if (playing && !userMuted) {
+    if (playing && !userMuted && !suspended) {
       fadeTo(ducked ? DUCKED_VOL : NORMAL_VOL, 260);
+    }
+  }
+
+  function setSuspended(active) {
+    const next = Boolean(active);
+    if (next === suspended) return;
+    suspended = next;
+    if (suspended) {
+      wasPlayingBeforeSuspend = playing && !userMuted;
+      clearFade();
+      audio.pause();
+      playing = false;
+      emit();
+    } else if (wasPlayingBeforeSuspend && !userMuted) {
+      wasPlayingBeforeSuspend = false;
+      void tryPlay();
     }
   }
 
@@ -158,6 +179,7 @@ export function createAmbientAudio(src = '/media/ambient.mp3') {
     unlock,
     toggle,
     setDucked,
+    setSuspended,
     getState,
     subscribe,
     dispose

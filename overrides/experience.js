@@ -21,7 +21,7 @@ function score(s){data.score=s;$('score-value').textContent=s.total;$('badge').t
 function show(title,kicker,body){guide?.stop();viewer?.setPaused(true);$('panel-kicker').textContent=kicker;$('panel-body').innerHTML=(teacherGuide?L('<p class="readonly-notice">Salt okunur öğretmen tanıtımı. Bu görünümde kayıt yapılmaz.</p>'):'')+'<h2>'+esc(title)+'</h2>'+body;if(!panel.open)panel.showModal();$('close-panel').focus()}
 function close(){guide?.stop();document.querySelectorAll('#panel audio,#panel video').forEach(media=>media.pause());panel.close();viewer?.setPaused(false)}$('close-panel').onclick=close;panel.addEventListener('cancel',()=>{guide?.stop();viewer?.setPaused(false)});panel.addEventListener('click',e=>{if(e.target===panel)close()});
 async function refreshExhibits(){const result=await api('exhibits');items=result.items;await viewer?.setExhibits(items)}
-const TREE_PORTAL_URL='https://peaceverse-tree-portal-93802979559.europe-west2.run.app';
+const TREE_PORTAL_URL='https://peaceverse-tree.cloud.run';
 function openTreePortal(){guide?.stop();document.getElementById('ambient')?.pause();$('music-button').setAttribute('aria-pressed','false');$('music-button').textContent=L('♫ Müzik');panel.close();viewer?.setPaused(true);const dlg=$('tree-portal-dialog'),frame=$('tree-portal-frame');if(dlg&&frame){const target=TREE_PORTAL_URL+'?embed=1&lang='+encodeURIComponent(language||'en');if(frame.src!==target)frame.src=target;if(!dlg.open)dlg.showModal();$('close-tree-portal')?.focus()}else{window.open(TREE_PORTAL_URL,'_blank','noopener,noreferrer')}}
 function closeTreePortal(){const dlg=$('tree-portal-dialog');if(dlg?.open)dlg.close();viewer?.setPaused(false)}
 $('close-tree-portal')?.addEventListener('click',closeTreePortal);

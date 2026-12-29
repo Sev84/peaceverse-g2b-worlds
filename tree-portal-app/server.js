@@ -565,6 +565,7 @@ app.use('/media', express.static(path.join(publicDir, 'media'), {
     if (filePath.endsWith('.hdr')) res.setHeader('Content-Type', 'application/octet-stream');
     else if (filePath.endsWith('.glb')) res.setHeader('Content-Type', 'model/gltf-binary');
     else if (filePath.endsWith('.gltf')) res.setHeader('Content-Type', 'model/gltf+json');
+    else if (filePath.endsWith('.mp4')) res.setHeader('Content-Type', 'video/mp4');
   }
 }));
 app.use('/downloads', express.static(path.join(publicDir, 'downloads'), {

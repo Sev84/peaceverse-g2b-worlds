@@ -1,4 +1,4 @@
-const CACHE_NAME = 'peaceverse-tree-v5-hyper-6';
+const CACHE_NAME = 'peaceverse-tree-v5-hyper-7';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/media/logo-192.png', '/media/dove.png', '/media/ambient.mp3'];
 
 self.addEventListener('install', (event) => {
@@ -22,7 +22,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/downloads/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/downloads/') || url.pathname.endsWith('.mp4')) return;
 
   event.respondWith(
     fetch(req)
