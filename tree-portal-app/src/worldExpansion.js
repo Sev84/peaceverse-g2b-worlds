@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { drawAvatarOnCanvas } from './avatars.js';
 
 // ---------------------------------------------------------------------------
 // PEACEVERSE wide explorable world layer
@@ -374,7 +375,7 @@ export function createWorldExpansion(ctx) {
   function ensureCinemaVideo() {
     if (cinemaVideo || isSoftwareGpu) return;
     cinemaVideo = document.createElement('video');
-    cinemaVideo.src = '/media/peaceverse-demo.mp4';
+    cinemaVideo.src = '/media/peaceverse-demo.mp4?v=52';
     cinemaVideo.muted = true;
     cinemaVideo.loop = true;
     cinemaVideo.playsInline = true;
@@ -706,10 +707,212 @@ export function createWorldExpansion(ctx) {
     });
   }
 
+  // ---------------- Manifesto 360 ring, Museum Door and outer Team Lounges ----------------
+  // Concentric rings: the Tree core spreads outwards -> districts -> manifesto museum -> team lounges.
+  [8.4, 17.6, 31, 44.6, 54].forEach((r, i) => {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(r - 0.06, r + 0.06, 128),
+      new THREE.MeshBasicMaterial({ color: i < 3 ? 0xf0cf7b : i === 3 ? 0xffe2a0 : 0x58e8a2, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = groundHeight(r, 0) + 0.03;
+    root.add(ring);
+  });
+  const MANIFESTO = [
+    { id: 'art', title: 'ART', sub: 'War silences art · Peace lets it bloom', color: '#e8a24a' },
+    { id: 'science', title: 'SCIENCE', sub: 'War breaks laboratories · Peace grows discovery', color: '#58c6e8' },
+    { id: 'architecture', title: 'ARCHITECTURE', sub: 'War ruins bridges · Peace rebuilds them', color: '#c9a27a' },
+    { id: 'language', title: 'LANGUAGE', sub: 'War divides voices · Peace shares stories', color: '#8fd36a' }
+  ];
+  const MR = 44;
+  const panelCount = 8;
+  const span = (Math.PI * 2) / panelCount;
+  const gapA = 0.16;
+  const doorAngle = Math.PI / 2 + span / 2; // the museum door sits in a gap facing the starting view
+  for (let i = 0; i < panelCount; i++) {
+    const m = MANIFESTO[i % 4];
+    const tex = texLoader.load(`/media/manifesto/${m.id}.jpg`);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.x = -1;
+    tex.offset.x = 1;
+    tex.anisotropy = Math.min(4, maxAniso || 1);
+    const thetaStart = doorAngle + gapA / 2 + i * span;
+    const geo = new THREE.CylinderGeometry(MR, MR, 9.4, 24, 1, true, thetaStart, span - gapA);
+    const panel = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }));
+    panel.position.y = 0.4 + 4.7;
+    root.add(panel);
+    const mid = thetaStart + (span - gapA) / 2;
+    const px = Math.sin(mid) * (MR - 0.4);
+    const pz = Math.cos(mid) * (MR - 0.4);
+    const label = new THREE.Mesh(
+      new THREE.PlaneGeometry(9, 2.25),
+      new THREE.MeshBasicMaterial({ map: makeLabelTexture(`${m.title} · MANIFESTO`, m.sub, m.color), side: THREE.DoubleSide, fog: false })
+    );
+    label.position.set(px, 11.2, pz);
+    label.lookAt(0, 11.2, 0);
+    root.add(label);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(12, 9, 0.6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hit.position.set(px * 0.985, 5, pz * 0.985);
+    hit.lookAt(0, 5, 0);
+    hit.userData = { kind: 'museum', id: m.id, label: `🏛️ ${m.title} · Manifesto` };
+    root.add(hit);
+    targets.push(hit);
+  }
+  // Museum door (a grand portal in the manifesto ring)
+  const door = new THREE.Group();
+  const dx = Math.sin(doorAngle) * (MR - 0.2);
+  const dz = Math.cos(doorAngle) * (MR - 0.2);
+  door.position.set(dx, groundHeight(dx, dz), dz);
+  door.lookAt(0, door.position.y, 0);
+  for (const sx of [-2.6, 2.6]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 8.6, 18), marbleMat);
+    col.position.set(sx, 4.3, 0);
+    door.add(col);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.0, 1.1), marbleMat);
+  lintel.position.set(0, 9.0, 0);
+  door.add(lintel);
+  const pediment = new THREE.Mesh(new THREE.ConeGeometry(4.2, 1.6, 3, 1), marbleMat);
+  pediment.rotation.z = Math.PI / 2;
+  pediment.rotation.y = Math.PI / 2;
+  pediment.scale.set(1, 1, 0.3);
+  pediment.position.set(0, 10.3, 0);
+  door.add(pediment);
+  const doorSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.6, 1.65),
+    new THREE.MeshBasicMaterial({ map: makeLabelTexture('MANIFESTO MUSEUM', 'Art · Science · Architecture · Language', '#f0cf7b'), side: THREE.DoubleSide, fog: false })
+  );
+  doorSign.position.set(0, 9.0, 0.6);
+  door.add(doorSign);
+  const portal = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.6, 7.6),
+    new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false, fog: false })
+  );
+  portal.position.set(0, 4.2, 0);
+  door.add(portal);
+  const doorHit = new THREE.Mesh(new THREE.BoxGeometry(5.4, 8.4, 1.2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  doorHit.position.set(0, 4.2, 0);
+  doorHit.userData = { kind: 'museum', id: 'door', label: '🏛️ Manifesto Museum — enter' };
+  door.add(doorHit);
+  targets.push(doorHit);
+  root.add(door);
+  if (addGlowSprite) addGlowSprite(door, 0, 4.2, 0.3, 0xffe2a0, 9, 0.35);
+
+  // Outer circle: team lounges (coming soon)
+  const LOUNGE_COLORS = ['#c99a45', '#3f9d7a', '#3d7fc4', '#c95a6a', '#8a6ad1', '#4fb3a9'];
+  const roofMat = new THREE.MeshStandardMaterial({ color: '#2f5a4a', roughness: 0.7 });
+  for (let i = 0; i < 6; i++) {
+    const a = doorAngle + Math.PI / 6 + (i * Math.PI) / 3;
+    const lx = Math.sin(a) * 53.5;
+    const lz = Math.cos(a) * 53.5;
+    const lg = new THREE.Group();
+    lg.position.set(lx, groundHeight(lx, lz), lz);
+    lg.lookAt(0, lg.position.y, 0);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.3, 6), stoneMat);
+    base.position.y = 0.15;
+    lg.add(base);
+    for (let k = 0; k < 6; k++) {
+      const pa = (k / 6) * Math.PI * 2;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.2, 8), oakFrameMat);
+      post.position.set(Math.cos(pa) * 2.8, 1.9, Math.sin(pa) * 2.8);
+      lg.add(post);
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.7, 1.8, 6), new THREE.MeshStandardMaterial({ color: LOUNGE_COLORS[i], roughness: 0.6 }));
+    roof.position.y = 4.4;
+    lg.add(roof);
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.12, 20), roofMat);
+    table.position.y = 1.0;
+    lg.add(table);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 1.05),
+      new THREE.MeshBasicMaterial({ map: makeLabelTexture(`TEAM LOUNGE ${i + 1}`, 'Teamwork space · coming soon', LOUNGE_COLORS[i]), side: THREE.DoubleSide })
+    );
+    sign.position.set(0, 5.9, 0);
+    lg.add(sign);
+    const lh = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 5, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    lh.position.y = 2.5;
+    lh.userData = { kind: 'lounge', id: `lounge-${i + 1}`, label: `🤝 Team lounge ${i + 1} · coming soon` };
+    lg.add(lh);
+    targets.push(lh);
+    root.add(lg);
+  }
+
+  // ---------------- Live explorers (other visitors) ----------------
+  const peerGroup = new THREE.Group();
+  root.add(peerGroup);
+  const peerNodes = new Map();
+  function makePeerTexture(p) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 320;
+    const x = c.getContext('2d');
+    x.fillStyle = 'rgba(6,22,32,0.82)';
+    x.beginPath(); if (x.roundRect) x.roundRect(8, 216, 240, 96, 26); else x.rect(8, 216, 240, 96); x.fill();
+    x.strokeStyle = '#58e8a2'; x.lineWidth = 5; x.stroke();
+    x.beginPath(); x.arc(128, 104, 98, 0, Math.PI * 2); x.fillStyle = '#58e8a2'; x.fill();
+    drawAvatarOnCanvas(x, p.avatarId, 128, 104, 90);
+    x.fillStyle = '#fff6dc'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = '700 38px system-ui, sans-serif';
+    x.fillText(String(p.alias || 'Explorer').slice(0, 14), 128, 248, 228);
+    x.fillStyle = '#9dffcb'; x.font = '600 26px system-ui, sans-serif';
+    x.fillText(p.country || 'INT', 128, 287);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  function setPeers(list = []) {
+    const seen = new Set();
+    list.slice(0, 40).forEach((p) => {
+      if (!p?.id) return;
+      seen.add(p.id);
+      const key = `${p.alias}|${p.avatarId}|${p.country}`;
+      let n = peerNodes.get(p.id);
+      if (!n) {
+        const mat = new THREE.SpriteMaterial({ map: makePeerTexture(p), transparent: true, depthWrite: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.scale.set(1.5, 1.875, 1);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.62, 28), new THREE.MeshBasicMaterial({ color: 0x58e8a2, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2;
+        const g = new THREE.Group();
+        g.add(sprite); g.add(ring);
+        g.position.set(p.x || 0, 0, p.z || 0);
+        peerGroup.add(g);
+        n = { group: g, sprite, ring, key, tx: p.x || 0, tz: p.z || 0, phase: Math.random() * 6 };
+        peerNodes.set(p.id, n);
+      } else if (n.key !== key) {
+        n.sprite.material.map?.dispose();
+        n.sprite.material.map = makePeerTexture(p);
+        n.sprite.material.needsUpdate = true;
+        n.key = key;
+      }
+      n.tx = Number(p.x) || 0;
+      n.tz = Number(p.z) || 0;
+    });
+    peerNodes.forEach((n, id) => {
+      if (seen.has(id)) return;
+      peerGroup.remove(n.group);
+      n.sprite.material.map?.dispose();
+      n.sprite.material.dispose();
+      n.ring.geometry.dispose();
+      n.ring.material.dispose();
+      peerNodes.delete(id);
+    });
+  }
+
   // ---------------- Per-frame update ----------------
   const camXZ = new THREE.Vector2();
   function update(t, dt, camera) {
     routeUniforms.uTime.value = t;
+    peerNodes.forEach((n) => {
+      const k = Math.min(1, dt * 2.5);
+      const g = n.group;
+      g.position.x += (n.tx - g.position.x) * k;
+      g.position.z += (n.tz - g.position.z) * k;
+      const gy = groundHeight(g.position.x, g.position.z);
+      g.position.y = 0;
+      n.ring.position.y = gy + 0.04;
+      n.sprite.position.y = gy + 1.9 + Math.sin(t * 2 + n.phase) * 0.08;
+    });
     stationNodes.forEach((n, i) => {
       const isActive = i === activeStation;
       const s = isActive ? 1 + Math.sin(t * 3.2) * 0.12 : 1;
@@ -769,6 +972,7 @@ export function createWorldExpansion(ctx) {
     setBoard,
     setCollectedSeeds,
     setProducts,
+    setPeers,
     showMoveMarker,
     update,
     dispose() {
