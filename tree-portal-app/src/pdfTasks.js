@@ -51,7 +51,7 @@ export async function buildMissionSheetCanvas({ lang, explorer, stations, comple
   hg.addColorStop(1, '#16485a');
   ctx.fillStyle = hg;
   ctx.fillRect(0, 0, A4_W, 190);
-  const logo = await loadImage('/media/project-logo.jpg');
+  const logo = await loadImage('/media/project-logo.jpg?v=53');
   if (logo) ctx.drawImage(logo, 50, 35, 120, 120);
   ctx.fillStyle = '#f0cf7b';
   ctx.font = '800 46px Georgia, serif';
