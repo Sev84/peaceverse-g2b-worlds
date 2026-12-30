@@ -788,32 +788,67 @@ function renderLangButtons(container){
 renderLangButtons($('lang-pills'));
 renderLangButtons($('entry-lang-pills'));
 
-// Narrated in-game tutorial video card (optional on entry screen)
+// Narrated in-game tutorial video card (English narration, selected-language subtitles)
+function buildVideoTracksHtml(){
+  const defs=[
+    ['en','English','./assets/regen-tutorial-en.vtt'],
+    ['tr','Türkçe','./assets/regen-tutorial-tr.vtt'],
+    ['ro','Română','./assets/regen-tutorial-ro.vtt'],
+    ['uk','Українська','./assets/regen-tutorial-uk.vtt']
+  ];
+  return defs.map(([code,label,src])=>
+    '<track kind="subtitles" srclang="'+code+'" label="'+label+'" src="'+src+'"'+(language===code?' default':'')+'>'
+  ).join('');
+}
+
+function activateSelectedSubtitleTrack(vid){
+  if(!vid)return;
+  const apply=()=>{
+    const tracks=vid.textTracks;
+    for(let i=0;i<tracks.length;i++){
+      tracks[i].mode=(tracks[i].language===language)?'showing':'disabled';
+    }
+  };
+  apply();
+  vid.addEventListener('loadedmetadata',apply,{once:true});
+  vid.addEventListener('play',()=>{
+    document.getElementById('ambient')?.pause();
+    apply();
+  });
+  vid.addEventListener('ended',()=>{if(!ambientUserMuted)tryAutoPlayAmbient()});
+  vid.addEventListener('pause',()=>{if(!ambientUserMuted&&!guide)tryAutoPlayAmbient()});
+}
+
 function mountEntryTutorial(){
   const box=$('entry-tutorial-box');
   if(!box)return;
+  const tutSubText={
+    en:'English narration · Subtitles: English (switch language flags to change)',
+    tr:'İngilizce anlatım · Altyazı: Türkçe (seçili dile göre değişir)',
+    ro:'Narațiune în engleză · Subtitrare: Română (în funcție de limba aleasă)',
+    uk:'Озвучення англійською · Субтитри: Українська (залежить від вибраної мови)'
+  }[language]||'English narration · Localized subtitles';
   box.innerHTML=
     '<div class="rg-tut-head">'+
-      '<div><strong>🎬 '+esc(LIVE_LABELS.tutTitle)+'</strong><small>'+esc(LIVE_LABELS.tutSub)+'</small></div>'+
+      '<div><strong>🎬 '+esc(LIVE_LABELS.tutTitle)+'</strong><small>'+esc(tutSubText)+'</small></div>'+
       '<button type="button" id="tut-expand-btn">⛶ '+esc(LIVE_LABELS.tutExpand)+'</button>'+
     '</div>'+
-    '<video id="entry-tutorial-video" controls playsinline preload="metadata" poster="./assets/regen-tutorial-poster.jpg">'+
-      '<source src="./assets/regen-tutorial.mp4" type="video/mp4">'+
-      '<track kind="subtitles" srclang="en" label="English" src="./assets/regen-tutorial-en.vtt"'+(language!=='tr'?' default':'')+'>'+
-      '<track kind="subtitles" srclang="tr" label="Türkçe" src="./assets/regen-tutorial-tr.vtt"'+(language==='tr'?' default':'')+'>'+
+    '<video id="entry-tutorial-video" controls playsinline preload="metadata" crossorigin="anonymous" poster="./assets/regen-tutorial-poster.jpg">'+
+      '<source src="./assets/regen-tutorial.mp4?v=8.0" type="video/mp4">'+
+      buildVideoTracksHtml()+
     '</video>';
   const vid=$('entry-tutorial-video');
-  vid?.addEventListener('play',()=>document.getElementById('ambient')?.pause());
+  activateSelectedSubtitleTrack(vid);
   $('tut-expand-btn').onclick=()=>{
     vid?.pause();
     showWide(LIVE_LABELS.tutTitle,
-      '<p class="meta">'+esc(LIVE_LABELS.tutSub)+'</p>'+
-      '<video class="rg-tutorial-modal-video" controls autoplay playsinline preload="metadata" poster="./assets/regen-tutorial-poster.jpg">'+
-        '<source src="./assets/regen-tutorial.mp4" type="video/mp4">'+
-        '<track kind="subtitles" srclang="en" label="English" src="./assets/regen-tutorial-en.vtt"'+(language!=='tr'?' default':'')+'>'+
-        '<track kind="subtitles" srclang="tr" label="Türkçe" src="./assets/regen-tutorial-tr.vtt"'+(language==='tr'?' default':'')+'>'+
+      '<p class="meta">'+esc(tutSubText)+'</p>'+
+      '<video id="modal-tutorial-video" class="rg-tutorial-modal-video" controls autoplay playsinline preload="metadata" crossorigin="anonymous" poster="./assets/regen-tutorial-poster.jpg">'+
+        '<source src="./assets/regen-tutorial.mp4?v=8.0" type="video/mp4">'+
+        buildVideoTracksHtml()+
       '</video>'
     );
+    activateSelectedSubtitleTrack($('modal-tutorial-video'));
   };
 }
 mountEntryTutorial();
@@ -1339,13 +1374,15 @@ function showWide(title,html){
 }
 
 // 4-step Zone Mission Panel
-function openTopic(i){
+function openTopic(i,keepActiveStep=false){
   const t=topics[i];
   const q=ZONE_QUESTS[i];
   if(!t||!q)return;
-  activeStepIndex=i;
-  viewer?.setActiveZone?.(i,computeProgress(state,language).completedSet);
-  renderRouteStepper();
+  if(!keepActiveStep){
+    activeStepIndex=i;
+    viewer?.setActiveZone?.(i,computeProgress(state,language).completedSet);
+    renderRouteStepper();
+  }
   guide?.stop();
   $('routes').classList.remove('open');
   if(!state.visitedZones.includes(i)){
@@ -1428,6 +1465,22 @@ function openTopic(i){
   const slot=$('audio-slot');
   guideReady.then(g=>{if(g&&slot?.isConnected)g.mount(slot,i+1)});
 
+  const nextAfter=idx=>{
+    const pNow=computeProgress(state,language);
+    for(let off=1;off<=topics.length;off++){
+      const cand=(idx+off)%topics.length;
+      if(!pNow.completedSet.has(cand))return cand;
+    }
+    return (idx+1)%topics.length;
+  };
+  const syncGlowNext=()=>{
+    const nxt=nextAfter(i);
+    activeStepIndex=nxt;
+    const pNow=computeProgress(state,language);
+    viewer?.setActiveZone?.(nxt,pNow.completedSet);
+    renderRouteStepper();
+  };
+
   $('mark-read-btn').onclick=()=>{
     if(!state.readZones.includes(i)){
       state.readZones.push(i);
@@ -1448,10 +1501,12 @@ function openTopic(i){
           state.solvedZones.push(i);
           persistState(false);
           updateProgressUI();
-          toast(ui.activityDone);
+          syncGlowNext();
+          const nxt=activeStepIndex;
+          toast('✨ '+String(nxt+1).padStart(2,'0')+' · '+(topics[nxt]?.title||'')+' →');
         }
         $('quiz-feedback').innerHTML='<p class="rg-feedback ok">'+esc(pick(q.activity.success,language))+'</p>';
-        if(!wasSolved)openTopic(i);
+        if(!wasSolved)openTopic(i,true);
       }else{
         btn.classList.add('incorrect');
         $('quiz-feedback').innerHTML='<p class="rg-feedback warn">'+esc(ui.tryAgain)+' '+esc(pick(q.activity.hint,language))+'</p>';
@@ -1496,7 +1551,7 @@ function openTopic(i){
     setTimeout(()=>{
       doCaptureStep(num+' · '+t.title);
       if(i===6||allDone)openStudio('poster');
-      else goStep(nextIdx,false);
+      else goStep(nextAfter(i),false);
     },550);
   };
   $('open-zone-padlet').onclick=()=>openPadletHub(q.padletKey);
@@ -1962,7 +2017,7 @@ async function load(){
     try{
       $('entry-tutorial-video')?.pause?.();
       const eb=$('enter');if(eb)eb.disabled=true;
-      const {createRegenWorld}=await import('./regen-world-engine.js?v=6.0-guided-walk');
+      const {createRegenWorld}=await import('./regen-world-engine.js?v=8.0-cobble-glow-nature');
       const p=computeProgress(state,language);
       viewer=await createRegenWorld($('world'),{
         status:text=>$('load-status').textContent=text,
@@ -2014,6 +2069,7 @@ async function load(){
       viewer.setActiveZone?.(activeStepIndex,p.completedSet);
       renderRouteStepper();
       updateWayfinder();
+      tryAutoPlayAmbient();
       toast(ui.controlsHint);
       return viewer;
     }catch(e){
@@ -2047,17 +2103,51 @@ $('fullscreen-button').onclick=async()=>{
   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
   catch{toast(L('Bu tarayıcı tam ekranı desteklemiyor.'))}
 };
+
+// Auto-playing nature, flowing water & soft ambient music bed
+let ambientUserMuted=false;
+function syncMusicBtn(playing){
+  const mb=$('music-button');
+  if(!mb)return;
+  mb.textContent=playing?L('♫ Müzik açık'):L('♫ Müzik');
+  mb.setAttribute('aria-pressed',playing?'true':'false');
+}
+function tryAutoPlayAmbient(){
+  if(ambientUserMuted)return;
+  const a=$('ambient');
+  if(!a)return;
+  const tv=$('entry-tutorial-video');
+  const mv=$('modal-tutorial-video');
+  if((tv&&!tv.paused)||(mv&&!mv.paused))return;
+  a.volume=0.28;
+  const p=a.play();
+  if(p&&typeof p.then==='function'){
+    p.then(()=>syncMusicBtn(true)).catch(()=>syncMusicBtn(false));
+  }else{
+    syncMusicBtn(!a.paused);
+  }
+}
+tryAutoPlayAmbient();
+const unlockAmbientOnce=()=>{
+  if(ambientUserMuted)return;
+  const a=$('ambient');
+  if(a&&a.paused)tryAutoPlayAmbient();
+};
+for(const ev of ['pointerdown','click','keydown']){
+  window.addEventListener(ev,unlockAmbientOnce,{passive:true});
+}
+
 $('music-button').onclick=async()=>{
   try{
     const a=$('ambient');
     if(a.paused){
-      guide?.stop();a.volume=.32;await a.play();
-      $('music-button').textContent=L('♫ Müzik açık');
-      $('music-button').setAttribute('aria-pressed','true');
+      ambientUserMuted=false;
+      guide?.stop();a.volume=0.28;await a.play();
+      syncMusicBtn(true);
     }else{
+      ambientUserMuted=true;
       a.pause();
-      $('music-button').textContent=L('♫ Müzik');
-      $('music-button').setAttribute('aria-pressed','false');
+      syncMusicBtn(false);
     }
   }catch{
     toast(L('Müzik bu tarayıcıda başlatılamadı.'));

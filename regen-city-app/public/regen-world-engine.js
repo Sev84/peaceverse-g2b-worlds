@@ -41,7 +41,7 @@ export async function createRegenWorld(host,callbacks,config={}){
  scene.environmentIntensity=.52;
  pmrem.dispose();
 
- const sun=new THREE.DirectionalLight('#fff0d2',3.35);
+ const sun=new THREE.DirectionalLight('#fff0d2',2.65);
  sun.position.set(-28,40,-20);
  sun.castShadow=true;
  sun.shadow.mapSize.set(1024,1024);
@@ -49,12 +49,154 @@ export async function createRegenWorld(host,callbacks,config={}){
  sun.shadow.normalBias=.025;
  sun.shadow.bias=-.00008;
  scene.add(sun);
- scene.add(new THREE.HemisphereLight('#d9ecf2','#5b6c4a',2.15));
+ scene.add(new THREE.HemisphereLight('#d4e8f0','#4f6b3e',1.75));
 
- const horizon=new THREE.Mesh(
-  new THREE.PlaneGeometry(1500,1500),
-  new THREE.MeshStandardMaterial({color:'#7f9465',roughness:0.96})
- );
+ // Procedural seamless PBR ground textures (no external downloads, instant crisp rendering)
+ function makeSeededRand(seed=42){
+  let s=seed>>>0;
+  return ()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296;};
+ }
+
+ function createCobblestonePBR(){
+  const size=512;
+  const colC=document.createElement('canvas');colC.width=colC.height=size;
+  const bumpC=document.createElement('canvas');bumpC.width=bumpC.height=size;
+  const ctx=colC.getContext('2d');
+  const bctx=bumpC.getContext('2d');
+  const rand=makeSeededRand(202701);
+  // Warm dark sandy mortar bed so interlocking paving stones pop clearly
+  ctx.fillStyle='#5c4d3e';ctx.fillRect(0,0,size,size);
+  bctx.fillStyle='#202020';bctx.fillRect(0,0,size,size);
+  const rows=8,cols=6,rowH=size/rows,colW=size/cols;
+  const palette=['#c4a682','#b39470','#d0b796','#a48563','#bc9d78','#c8ad8b','#ab8e6c','#b89c7b'];
+  for(let r=0;r<rows;r++){
+   const off=(r%2)*(colW*0.5);
+   for(let c=-1;c<=cols;c++){
+    const pad=4.8;
+    const x=c*colW+off+pad;
+    const y=r*rowH+pad;
+    const w=colW-pad*2;
+    const h=rowH-pad*2;
+    const rad=9;
+    const base=palette[Math.floor(rand()*palette.length)];
+    drawRoundedRect(ctx,x,y,w,h,rad);
+    ctx.fillStyle=base;ctx.fill();
+    const g=ctx.createLinearGradient(x,y,x+w,y+h);
+    const shade=rand()*0.09;
+    g.addColorStop(0,`rgba(255,244,222,${(0.16+shade).toFixed(3)})`);
+    g.addColorStop(1,`rgba(72,54,36,${(0.22+rand()*0.1).toFixed(3)})`);
+    drawRoundedRect(ctx,x,y,w,h,rad);
+    ctx.fillStyle=g;ctx.fill();
+    ctx.lineWidth=1.8;ctx.strokeStyle='rgba(255,242,216,0.28)';ctx.stroke();
+    for(let s=0;s<18;s++){
+     const sx=x+4+rand()*(w-8),sy=y+4+rand()*(h-8);
+     ctx.fillStyle=rand()>0.5?'rgba(255,248,232,0.22)':'rgba(68,50,34,0.24)';
+     ctx.fillRect(sx,sy,2.2,2.2);
+    }
+    const bh=Math.round(180+rand()*60);
+    drawRoundedRect(bctx,x+1,y+1,w-2,h-2,rad);
+    bctx.fillStyle=`rgb(${bh},${bh},${bh})`;bctx.fill();
+   }
+  }
+  const map=new THREE.CanvasTexture(colC);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=maxAniso;
+  const bumpMap=new THREE.CanvasTexture(bumpC);
+  bumpMap.wrapS=bumpMap.wrapT=THREE.RepeatWrapping;bumpMap.anisotropy=maxAniso;
+  return new THREE.MeshStandardMaterial({
+   name:'Warm Cobblestone Paving',
+   map,bumpMap,bumpScale:0.08,
+   roughness:0.88,metalness:0.02,
+   envMapIntensity:0.42
+  });
+ }
+
+ function createGrassLawnPBR(repeatX=1,repeatY=1){
+  const size=512;
+  const colC=document.createElement('canvas');colC.width=colC.height=size;
+  const bumpC=document.createElement('canvas');bumpC.width=bumpC.height=size;
+  const ctx=colC.getContext('2d');
+  const bctx=bumpC.getContext('2d');
+  const rand=makeSeededRand(70709);
+  ctx.fillStyle='#4b8234';ctx.fillRect(0,0,size,size);
+  bctx.fillStyle='#808080';bctx.fillRect(0,0,size,size);
+  for(let p=0;p<52;p++){
+   const px=rand()*size,py=rand()*size,pr=28+rand()*68;
+   const g=ctx.createRadialGradient(px,py,2,px,py,pr);
+   const warm=rand()>0.45;
+   g.addColorStop(0,warm?'rgba(118,172,62,0.36)':'rgba(48,104,40,0.36)');
+   g.addColorStop(1,'rgba(75,130,52,0)');
+   ctx.fillStyle=g;ctx.fillRect(0,0,size,size);
+  }
+  const tones=['#3e722c','#4e8a36','#62a040','#72b049','#356225','#5b963b'];
+  for(let i=0;i<5600;i++){
+   const x=rand()*size,y=rand()*size,len=4+rand()*10,ang=-Math.PI/2+(rand()-0.5)*0.9;
+   ctx.strokeStyle=tones[Math.floor(rand()*tones.length)];
+   ctx.lineWidth=1+rand()*1.1;
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(ang)*len,y+Math.sin(ang)*len);ctx.stroke();
+   const bv=Math.round(115+rand()*120);
+   bctx.strokeStyle=`rgb(${bv},${bv},${bv})`;
+   bctx.beginPath();bctx.moveTo(x,y);bctx.lineTo(x+Math.cos(ang)*len,y+Math.sin(ang)*len);bctx.stroke();
+  }
+  for(let f=0;f<55;f++){
+   const fx=rand()*size,fy=rand()*size;
+   ctx.fillStyle=rand()>0.3?'rgba(246,244,218,0.7)':'rgba(247,219,122,0.7)';
+   ctx.beginPath();ctx.arc(fx,fy,1.4+rand()*1.4,0,Math.PI*2);ctx.fill();
+  }
+  const map=new THREE.CanvasTexture(colC);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(repeatX,repeatY);map.anisotropy=maxAniso;
+  const bumpMap=new THREE.CanvasTexture(bumpC);
+  bumpMap.wrapS=bumpMap.wrapT=THREE.RepeatWrapping;bumpMap.repeat.set(repeatX,repeatY);bumpMap.anisotropy=maxAniso;
+  return new THREE.MeshStandardMaterial({
+   name:'Landscaped Grass Lawn',
+   map,bumpMap,bumpScale:0.055,
+   roughness:0.95,metalness:0.0,
+   envMapIntensity:0.28
+  });
+ }
+
+ function createRainGardenMulchPBR(){
+  const size=256;
+  const colC=document.createElement('canvas');colC.width=colC.height=size;
+  const ctx=colC.getContext('2d');
+  const rand=makeSeededRand(9911);
+  ctx.fillStyle='#5c452d';ctx.fillRect(0,0,size,size);
+  const tones=['#6e5235','#4a3622','#7d5f40','#8a755b','#5b4630'];
+  for(let i=0;i<900;i++){
+   const x=rand()*size,y=rand()*size,w=3+rand()*7,h=2+rand()*4;
+   ctx.fillStyle=tones[Math.floor(rand()*tones.length)];
+   ctx.save();ctx.translate(x,y);ctx.rotate(rand()*Math.PI);ctx.fillRect(-w/2,-h/2,w,h);ctx.restore();
+  }
+  for(let p=0;p<80;p++){
+   ctx.fillStyle=rand()>0.5?'#9b8e78':'#7e7463';
+   ctx.beginPath();ctx.arc(rand()*size,rand()*size,2+rand()*3.5,0,Math.PI*2);ctx.fill();
+  }
+  const map=new THREE.CanvasTexture(colC);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=maxAniso;
+  return new THREE.MeshStandardMaterial({
+   name:'Rain Garden Mulch & Pebbles',
+   map,roughness:0.96,metalness:0.0
+  });
+ }
+
+ function applyWorldBoxUVs(geometry,tileMeters){
+  if(!geometry?.attributes?.position)return;
+  const pos=geometry.attributes.position;
+  const norm=geometry.attributes.normal;
+  const uvs=new Float32Array(pos.count*2);
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+   const nx=norm?Math.abs(norm.getX(i)):0;
+   const ny=norm?Math.abs(norm.getY(i)):1;
+   const nz=norm?Math.abs(norm.getZ(i)):0;
+   if(ny>=nx&&ny>=nz){uvs[i*2]=x/tileMeters;uvs[i*2+1]=z/tileMeters;}
+   else if(nx>=nz){uvs[i*2]=z/tileMeters;uvs[i*2+1]=y/tileMeters;}
+   else{uvs[i*2]=x/tileMeters;uvs[i*2+1]=y/tileMeters;}
+  }
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
+ }
+
+ const horizonGrassMat=createGrassLawnPBR(160,160);
+ const horizon=new THREE.Mesh(new THREE.PlaneGeometry(1500,1500),horizonGrassMat);
  horizon.rotation.x=-Math.PI/2;
  horizon.position.y=-.12;
  horizon.receiveShadow=true;
@@ -112,12 +254,34 @@ export async function createRegenWorld(host,callbacks,config={}){
   config.modelURL||'./assets/regen-world.glb',
   ev=>callbacks.status?.(ev.total?L('Dünya yükleniyor · %')+Math.round(ev.loaded/ev.total*100):L('Dünya yükleniyor…'))
  );
+ const cobbleMat=createCobblestonePBR();
+ const lawnMat=createGrassLawnPBR(1,1);
+ const mulchMat=createRainGardenMulchPBR();
  const model=gltf.scene;
  model.traverse(o=>{
   if(o.isMesh){
    o.castShadow=true;
    o.receiveShadow=true;
-   if(o.material?.map)o.material.map.anisotropy=maxAniso;
+   const mName=String(o.material?.name||'');
+   o.geometry.computeBoundingBox();
+   const bb=o.geometry.boundingBox;
+   const height=bb?(bb.max.y-bb.min.y):99;
+   const isFlatGround=bb&&height<1.35&&bb.max.y<1.5;
+   if(mName==='Pale promenade concrete'||(mName==='Ivory mineral cladding'&&isFlatGround)){
+    applyWorldBoxUVs(o.geometry,3.2);
+    o.material=cobbleMat;
+    o.castShadow=false;
+   }else if(mName==='Biodiversity landscape'){
+    applyWorldBoxUVs(o.geometry,4.6);
+    o.material=lawnMat;
+    o.castShadow=false;
+   }else if(mName==='Rain-garden substrate'){
+    applyWorldBoxUVs(o.geometry,2.4);
+    o.material=mulchMat;
+    o.castShadow=false;
+   }else if(o.material?.map){
+    o.material.map.anisotropy=maxAniso;
+   }
   }
  });
  world.add(model);
@@ -656,27 +820,78 @@ export async function createRegenWorld(host,callbacks,config={}){
   return best/800;
  });
 
+ function createGlowHaloTexture(hexColor){
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(64,64,4,64,64,62);
+  g.addColorStop(0,'rgba(255,255,255,0.98)');
+  g.addColorStop(0.28,hexColor);
+  g.addColorStop(0.65,'rgba(0,220,170,0.35)');
+  g.addColorStop(1,'rgba(0,220,170,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+ }
+ const activeHaloTex=createGlowHaloTexture('rgba(0,245,184,0.92)');
+ const doneHaloTex=createGlowHaloTexture('rgba(255,190,48,0.82)');
+ const laterHaloTex=createGlowHaloTexture('rgba(56,160,255,0.68)');
+
+ // Floating 3D glowing chevron/diamond pointer hovering above the active clickable step
+ const activePointer=new THREE.Group();
+ const pointerMat=new THREE.MeshBasicMaterial({color:'#00f5b8',toneMapped:false});
+ const pointerOutlineMat=new THREE.MeshBasicMaterial({color:'#ffd65a',wireframe:true,transparent:true,opacity:0.75,toneMapped:false});
+ const pointerCone=new THREE.Mesh(new THREE.ConeGeometry(0.46,0.95,4),pointerMat);
+ pointerCone.rotation.x=Math.PI;
+ activePointer.add(pointerCone);
+ const pointerWire=new THREE.Mesh(new THREE.ConeGeometry(0.58,1.12,4),pointerOutlineMat);
+ pointerWire.rotation.x=Math.PI;
+ activePointer.add(pointerWire);
+ const pointerHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:activeHaloTex,transparent:true,depthWrite:false,toneMapped:false,opacity:0.9}));
+ pointerHalo.scale.set(2.4,2.4,1);
+ activePointer.add(pointerHalo);
+ world.add(activePointer);
+ let activePointerBase=[0,6.5,0];
+
  const stationPads=[];
  meta.galleries.forEach((g,index)=>{
   const hx=g.hotspot[0],hz=g.hotspot[2];
-  const gy=groundHeight(hx,hz,meta)+0.07;
+  const gy=groundHeight(hx,hz,meta)+0.08;
   const pad=new THREE.Group();
   pad.position.set(hx,gy,hz);
-  const ringMat=new THREE.MeshBasicMaterial({color:'#0a9e86',transparent:true,opacity:0.95,blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide});
-  const ring=new THREE.Mesh(new THREE.RingGeometry(0.88,1.26,36),ringMat);
+  const ringMat=new THREE.MeshBasicMaterial({color:'#00d9a3',transparent:true,opacity:0.96,blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+  const ring=new THREE.Mesh(new THREE.RingGeometry(0.92,1.38,40),ringMat);
   ring.rotation.x=-Math.PI/2;
+  ring.userData.action={kind:'topic',index};
   pad.add(ring);
-  const discMat=new THREE.MeshBasicMaterial({color:'#0a9e86',transparent:true,opacity:0.24,blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide});
-  const disc=new THREE.Mesh(new THREE.CircleGeometry(0.88,28),discMat);
+  targets.push(ring);
+
+  const pulseMat=new THREE.MeshBasicMaterial({color:'#00f5b8',transparent:true,opacity:0.0,blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+  const pulseRing=new THREE.Mesh(new THREE.RingGeometry(1.15,1.52,40),pulseMat);
+  pulseRing.rotation.x=-Math.PI/2;
+  pulseRing.position.y=0.015;
+  pad.add(pulseRing);
+
+  const discMat=new THREE.MeshBasicMaterial({color:'#00d9a3',transparent:true,opacity:0.28,blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(0.92,32),discMat);
   disc.rotation.x=-Math.PI/2;
   disc.position.y=0.01;
+  disc.userData.action={kind:'topic',index};
   pad.add(disc);
-  const beamMat=new THREE.MeshBasicMaterial({color:'#0a9e86',transparent:true,opacity:0.16,blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide});
-  const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.86,4.4,18,1,true),beamMat);
-  beam.position.y=2.2;
+  targets.push(disc);
+
+  const beamMat=new THREE.MeshBasicMaterial({color:'#00f5b8',transparent:true,opacity:0.24,blending:THREE.NormalBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.92,5.6,20,1,true),beamMat);
+  beam.position.y=2.8;
   pad.add(beam);
+
+  // Soft glowing halo sprite around the clickable orb
+  const haloMat=new THREE.SpriteMaterial({map:activeHaloTex,transparent:true,depthWrite:false,toneMapped:false,opacity:0.8});
+  const halo=new THREE.Sprite(haloMat);
+  halo.position.set(0,g.hotspot[1]-gy,0);
+  halo.scale.set(2.1,2.1,1);
+  pad.add(halo);
+
   world.add(pad);
-  stationPads.push({index,ring,ringMat,discMat,beamMat});
+  stationPads.push({index,hx,hz,hy:g.hotspot[1],gy,ring,ringMat,pulseRing,pulseMat,discMat,beam,beamMat,halo,haloMat});
  });
 
  setActiveZone=(idx,doneSet)=>{
@@ -687,12 +902,22 @@ export async function createRegenWorld(host,callbacks,config={}){
   for(const sp of stationPads){
    const isDone=done.has(sp.index);
    const isActive=sp.index===activeZoneIndex;
-   const col=isDone?'#e69a00':isActive?'#0a9e86':'#1c6fb8';
+   const col=isActive?'#00f5b8':isDone?'#f5a800':'#2889e6';
    sp.ringMat.color.set(col);
+   sp.pulseMat.color.set(isActive?'#ffd65a':col);
    sp.discMat.color.set(col);
    sp.beamMat.color.set(col);
-   sp.ringMat.opacity=isActive?0.98:isDone?0.9:0.65;
-   sp.beamMat.opacity=isActive?0.24:isDone?0.1:0.11;
+   sp.ringMat.opacity=isActive?0.98:isDone?0.88:0.65;
+   sp.discMat.opacity=isActive?0.42:isDone?0.24:0.18;
+   sp.beamMat.opacity=isActive?0.34:isDone?0.12:0.11;
+   sp.beam.visible=isActive||!isDone;
+   sp.haloMat.map=isActive?activeHaloTex:isDone?doneHaloTex:laterHaloTex;
+   sp.haloMat.opacity=isActive?0.95:isDone?0.55:0.42;
+   sp.haloMat.needsUpdate=true;
+   if(isActive){
+    activePointerBase=[sp.hx,sp.hy+6.15,sp.hz];
+    activePointer.position.set(activePointerBase[0],activePointerBase[1],activePointerBase[2]);
+   }
   }
  };
  setActiveZone(activeZoneIndex,completedZones);
@@ -718,8 +943,9 @@ export async function createRegenWorld(host,callbacks,config={}){
    ref.sprite.material.map?.dispose();
    ref.sprite.material.map=beaconTexture(ref.index,ref.label,done);
    ref.sprite.material.needsUpdate=true;
-   ref.orb.material.color.set(done?'#6ee7a8':'#f1cb79');
-   ref.orb.material.emissive.set(done?'#2d9a63':'#c59137');
+   ref.orb.material.color.set(done?'#ffd65a':'#00f5b8');
+   ref.orb.material.emissive.set(done?'#d18b00':'#00b887');
+   ref.orb.material.emissiveIntensity=done?1.1:1.6;
   }
   setActiveZone(activeZoneIndex,completedZones);
  }
@@ -788,10 +1014,21 @@ export async function createRegenWorld(host,callbacks,config={}){
   dragging=true;lastX=e.clientX;lastY=e.clientY;moved=0;
   renderer.domElement.setPointerCapture(e.pointerId);
  });
+ let lastHoverCheck=0;
  renderer.domElement.addEventListener('pointermove',e=>{
   if(mode!=='walk'||paused||session)return;
   const locked=document.pointerLockElement===renderer.domElement;
-  if(!dragging&&!locked)return;
+  if(!dragging&&!locked){
+   const now=performance.now();
+   if(now-lastHoverCheck>90){
+    lastHoverCheck=now;
+    const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
+    ray.setFromCamera(ndc,camera);
+    const over=ray.intersectObjects(targets,false).find(h=>h.distance<(h.object.userData.action?.kind==='topic'?30:14));
+    renderer.domElement.style.cursor=over?'pointer':'grab';
+   }
+   return;
+  }
   const dx=locked?e.movementX:e.clientX-lastX;
   const dy=locked?e.movementY:e.clientY-lastY;
   lastX=e.clientX;lastY=e.clientY;
@@ -808,7 +1045,7 @@ export async function createRegenWorld(host,callbacks,config={}){
    ray.setFromCamera(ndc,camera);
    const hit=ray.intersectObjects(targets,false).find(h=>{
     const kind=h.object.userData.action?.kind;
-    return h.distance<(kind==='topic'?24:11);
+    return h.distance<(kind==='topic'?30:14);
    });
    if(hit){activate(hit.object.userData.action);return;}
    const pt=new THREE.Vector3();
@@ -991,10 +1228,28 @@ export async function createRegenWorld(host,callbacks,config={}){
  renderer.setAnimationLoop((now,frame)=>{
   const dt=Math.min((now-last)/1000,.05);
   last=now;
-  // Gentle beacon bob, animated ground route shimmer & canal water shimmer
-  routeUniforms.uTime.value=now*0.001;
-  const bob=Math.sin(now*.0022)*.14;
+  // Gentle beacon bob, pulsing click-target glow, animated ground route shimmer & canal water shimmer
+  const tSec=now*0.001;
+  routeUniforms.uTime.value=tSec;
+  const bob=Math.sin(tSec*2.2)*.14;
   for(const ref of beaconRefs){ref.sprite.position.y=ref.baseY+bob}
+  const pulseCycle=(tSec*0.85)%1;
+  const glowBreath=0.72+Math.sin(tSec*4.2)*0.28;
+  for(const sp of stationPads){
+   if(sp.index===activeZoneIndex){
+    sp.pulseRing.visible=true;
+    sp.pulseRing.scale.setScalar(0.9+pulseCycle*1.65);
+    sp.pulseMat.opacity=(1-pulseCycle)*0.92;
+    sp.halo.scale.setScalar(2.1+glowBreath*1.15);
+    sp.beamMat.opacity=0.12+glowBreath*0.09;
+   }else{
+    sp.pulseRing.visible=false;
+    sp.halo.scale.setScalar(1.45+glowBreath*0.2);
+   }
+  }
+  activePointer.position.y=activePointerBase[1]+Math.sin(tSec*3.4)*0.36;
+  activePointer.rotation.y=tSec*1.8;
+  pointerHalo.scale.setScalar(2.1+glowBreath*0.85);
   if(markerAge<1.4){
    markerAge+=dt;
    const tNorm=markerAge/1.4;

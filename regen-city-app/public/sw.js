@@ -1,4 +1,4 @@
-const CACHE = 'stemcycle-regen-city-v3';
+const CACHE = 'stemcycle-regen-city-v4';
 const CORE = ['/', '/regen.html', '/regen.css', '/world.css', '/manifest.webmanifest', '/app-icon.svg'];
 
 self.addEventListener('install', (event) => {
