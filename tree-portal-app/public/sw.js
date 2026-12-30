@@ -1,5 +1,5 @@
-const CACHE_NAME = 'peaceverse-tree-v5-hyper-12';
-const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/media/logo-192.png?v=53', '/media/dove.png', '/media/ambient.mp3'];
+const CACHE_NAME = 'peaceverse-tree-v5-hyper-13';
+const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/media/logo-192-v54.png', '/media/dove.png', '/media/ambient.mp3'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

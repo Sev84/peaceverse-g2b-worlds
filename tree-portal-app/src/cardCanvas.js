@@ -90,7 +90,7 @@ export async function generateJanuaryScoreCard({
   roundRect(ctx, 36, 36, 1528, 928, 28);
   ctx.stroke();
 
-  const logoImg = await loadImage('/media/project-logo.jpg?v=53');
+  const logoImg = await loadImage('/media/project-logo-v54.jpg');
   if (logoImg) {
     ctx.save();
     roundRect(ctx, 76, 70, 126, 126, 22);
@@ -225,7 +225,7 @@ export async function generateKindnessPostcard({
   roundRect(ctx, 40, 40, 1360, 780, 28);
   ctx.stroke();
 
-  const logo = await loadImage('/media/project-logo.jpg?v=53');
+  const logo = await loadImage('/media/project-logo-v54.jpg');
   if (logo) {
     ctx.save();
     roundRect(ctx, 78, 74, 112, 112, 20);

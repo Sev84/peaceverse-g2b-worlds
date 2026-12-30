@@ -351,7 +351,7 @@ export function createWorldExpansion(ctx) {
   const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(8.6, 4.9, 0.18), new THREE.MeshStandardMaterial({ color: '#141a1e', roughness: 0.6 }));
   screenFrame.position.set(0, 3.1, -0.05);
   cinemaGroup.add(screenFrame);
-  const posterTex = texLoader.load('/media/covers/cover-results.jpg');
+  const posterTex = texLoader.load('/media/covers/cover-results-v54.jpg');
   posterTex.colorSpace = THREE.SRGBColorSpace;
   const screenMat = new THREE.MeshBasicMaterial({ map: posterTex, toneMapped: false });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 4.6), screenMat);

@@ -570,7 +570,7 @@ export function createTreeScene(container, callbacks = {}) {
   targets.push(gateCore);
   addGlowSprite(gateGroup, 0, 2.15, 0.15, '#6ec5ff', 3.2, 0.35);
 
-  const gateBannerTex = texLoader.load('/media/covers/cover-results.jpg');
+  const gateBannerTex = texLoader.load('/media/covers/cover-results-v54.jpg');
   gateBannerTex.colorSpace = THREE.SRGBColorSpace;
   gateBannerTex.anisotropy = maxAniso;
   const gateBannerFrame = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.72, 0.14), bronzeMat);
