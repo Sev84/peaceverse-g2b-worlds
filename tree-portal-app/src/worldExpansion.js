@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { drawAvatarOnCanvas } from './avatars.js';
+import { getBridgeElevation, isInWaterBand } from './ecoCityAtmosphere.js';
+import { isPointNearStationSightline } from './routeClearance.js';
 
 // ---------------------------------------------------------------------------
 // PEACEVERSE wide explorable world layer
@@ -17,9 +19,9 @@ export const DISTRICTS = {
 };
 
 export const SEED_SPOTS = [
-  [0, 15.5], [9.5, 13.8], [14.5, 4.5], [20.5, 7.5], [29.5, -1.5], [27.5, 8.5],
+  [0, 15.5], [8.6, 12.5], [14.5, 4.5], [20.5, 7.5], [29.5, -1.5], [27.5, 8.5],
   [12.5, -9.5], [5.5, -19.5], [-4.5, -24.5], [6.5, -31.5], [-12.5, -9.5],
-  [-20.5, -3.5], [-29.5, 6.5], [-22.5, 9.5], [-12.5, 12.5], [3.5, 21.5]
+  [-20.5, -3.5], [-29.5, 6.5], [-22.5, 9.5], [-10.8, 10.8], [3.5, 21.5]
 ].map(([x, z], i) => ({ id: `seed-${String(i + 1).padStart(2, '0')}`, x, z }));
 
 export const FLOWER_TYPES = {
@@ -32,6 +34,8 @@ export const FLOWER_TYPES = {
 };
 
 export function groundHeight(x, z) {
+  const bridgeY = getBridgeElevation(x, z);
+  if (bridgeY !== null) return bridgeY;
   const r = Math.hypot(x, z);
   if (r < 8.1) return 0.16;
   if (r < 17.4) return 0.05;
@@ -409,6 +413,7 @@ export function createWorldExpansion(ctx) {
     const x = Math.sin(a) * r;
     const z = Math.cos(a) * r;
     if (avoid.some(([ax, az, ar]) => Math.hypot(x - ax, z - az) < ar)) continue;
+    if (isInWaterBand(x, z)) continue;
     // keep the corridors to districts open
     if (Math.abs(z - 2) < 3.2 && Math.abs(x) > 15) continue;
     if (Math.abs(x) < 3.5 && z < -14) continue;
@@ -519,11 +524,17 @@ export function createWorldExpansion(ctx) {
     let ci = 0;
     treeSpots.forEach(([x, z, , isCyp], ti) => {
       const myIdx = isCyp ? ci++ : ri++;
-      let near = false;
-      for (let k = 0; k < samples.length; k += 3) {
-        if (Math.hypot(samples[k].x - x, samples[k].z - z) < 3.0) {
-          near = true;
-          break;
+      let near = isPointNearStationSightline(x, z, stations, {
+        spotRadius: 3.6,
+        rayRadius: 3.4,
+        lookMaxDist: 16
+      });
+      if (!near) {
+        for (let k = 0; k < samples.length; k += 3) {
+          if (Math.hypot(samples[k].x - x, samples[k].z - z) < 3.0) {
+            near = true;
+            break;
+          }
         }
       }
       if (!near) return;

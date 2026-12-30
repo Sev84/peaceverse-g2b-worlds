@@ -101,6 +101,17 @@ export function isCoordinatorUser(user) {
   return Boolean(user && user.email === COORDINATOR_EMAIL && user.emailVerified);
 }
 
+export async function fetchExplorerProfile(user) {
+  if (!user?.uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'explorer_profiles', user.uid));
+    return snap.exists() ? snap.data() : null;
+  } catch (err) {
+    console.warn('Could not fetch explorer profile:', err?.message || err);
+    return null;
+  }
+}
+
 export function subscribeAuthAndUserData(onState) {
   let unsubNotes = null;
   const unsubAuth = onAuthStateChanged(auth, async (user) => {
@@ -113,13 +124,7 @@ export function subscribeAuthAndUserData(onState) {
       return;
     }
 
-    let profile = null;
-    try {
-      const snap = await getDoc(doc(db, 'explorer_profiles', user.uid));
-      if (snap.exists()) profile = snap.data();
-    } catch (err) {
-      console.warn('Could not fetch explorer profile:', err?.message || err);
-    }
+    const profile = await fetchExplorerProfile(user);
 
     onState({ user, profile, notes: [] });
 

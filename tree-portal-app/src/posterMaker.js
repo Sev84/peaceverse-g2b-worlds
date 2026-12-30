@@ -47,7 +47,10 @@ export function createPosterMaker(h) {
     x.font = 'italic 34px Georgia, serif'; x.fillStyle = '#5b6b3f'; x.fillText('Rebuilding the Tree of Life Together', 284, 192);
     x.font = '600 30px system-ui, sans-serif'; x.fillStyle = '#8a5a1c'; x.fillText(`${L().posterTitle} · ${h.monthLabel()}`, 284, 238);
     x.fillStyle = '#2f4a2a'; x.font = '600 28px system-ui, sans-serif';
-    const who = `${state.explorer.displayName || L().guest} · ${state.explorer.school} · ${state.explorer.score} ★`;
+    const whoParts = [state.explorer.displayName || L().guest];
+    if (state.explorer.school) whoParts.push(state.explorer.school);
+    whoParts.push(`${state.explorer.score} ★`);
+    const who = whoParts.join(' · ');
     x.fillText(who.slice(0, 80), 64, 300);
     const cols = 3, gap = 26, top = 330, cw = (W - 128 - gap * (cols - 1)) / cols, ch = cw * 0.66;
     for (let i = 0; i < 9; i++) {

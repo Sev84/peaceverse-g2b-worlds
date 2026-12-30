@@ -11,7 +11,28 @@ import { createLive } from './live.js';
 import { createPosterMaker } from './posterMaker.js';
 import { LIVE_UI, FLAGS, MANIFESTO_TEXT } from './liveUi.js';
 import {
+  getOrCreateSessionEntryKey,
+  resolveSchoolCountry,
+  getDisplaySchool,
+  validateLeaderboardSubmission,
+  isJanuaryPadletTarget,
+  resolveDoveBubbleText,
+  selectSpeechVoice,
+  formatAudioTranscript,
+  isEntryPassportComplete,
+  saveExplorerSession,
+  loadExplorerSession,
+  clearExplorerSession,
+  mergeExplorerProfile,
+  generateExplorerCode,
+  normalizeExplorerCode,
+  isValidExplorerCode,
+  saveLocalProfileByCode,
+  findLocalProfileByCode
+} from './portalHelpers.js';
+import {
   subscribeAuthAndUserData,
+  fetchExplorerProfile,
   signInWithGoogle,
   signOutUser,
   saveExplorerProfile,
@@ -24,6 +45,7 @@ import {
 const params = new URLSearchParams(window.location.search);
 const isEmbed = params.get('embed') === '1';
 const initialLang = ['en', 'tr', 'ro', 'uk'].includes(params.get('lang')) ? params.get('lang') : 'en';
+const paramSchool = (params.get('school') || '').trim();
 
 const state = {
   lang: initialLang,
@@ -41,7 +63,7 @@ const state = {
   authError: '',
   adminResponses: null,
   toast: '',
-  doveBubble: '',
+  doveBubbleSource: null, // null | { kind: 'branch', branchId } | { kind: 'welcome' }
   doveSpeaking: false,
   musicState: { playing: false, muted: false, waitingForGesture: false },
   activeBranchId: 'sep-2026',
@@ -49,11 +71,12 @@ const state = {
   wallFilterPillar: 'all',
   wallFilterCountry: 'all',
   wallPreselectedQuestionId: null,
-  sessionEntryKey: `pv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
+  sessionEntryKey: getOrCreateSessionEntryKey(typeof localStorage !== 'undefined' ? localStorage : null),
   explorer: {
     displayName: params.get('name') || '',
-    school: params.get('school') || 'İstanbul TOKİ Kayaşehir Mesleki ve Teknik Anadolu Lisesi',
-    country: 'TR',
+    explorerCode: '',
+    school: paramSchool,
+    country: 'INT',
     avatarId: 'dove',
     contactEmail: '',
     score: 0,
@@ -78,8 +101,12 @@ const state = {
   pdfUrl: '',
   pdfPreview: '',
   isGuest: false,
+  schoolChosen: Boolean(paramSchool),
   avatarChosen: false,
   rankPopOpen: false,
+  rankConfirmOpen: false,
+  rankPublishing: false,
+  rankDraft: null,
   museumTopic: 'art'
 };
 
@@ -88,7 +115,7 @@ let live = null;
 let poster = null;
 let entryTimer = null;
 let entryRemaining = 12;
-let entryPaused = false;
+let entryPaused = true;
 const LU = () => LIVE_UI[state.lang] || LIVE_UI.en;
 let toastTimer = null;
 let activeAudio = null;
@@ -108,6 +135,79 @@ function saveLocal(key, value) {
 state.seedsCollected = new Set(loadLocal('pv-seeds', []).filter((id) => SEED_SPOTS.some((s) => s.id === id)));
 state.missionSteps = loadLocal('pv-mission-steps', {});
 state.guide.completed = new Set(loadLocal('pv-route-done', []).filter((n) => Number.isInteger(n) && n >= 0 && n < STATIONS.length));
+
+function ensureExplorerCode() {
+  const cleanName = String(state.explorer.displayName || '').trim();
+  if (!cleanName) return state.explorer.explorerCode || '';
+  if (!isValidExplorerCode(state.explorer.explorerCode)) {
+    state.explorer.explorerCode = generateExplorerCode(cleanName);
+  }
+  return state.explorer.explorerCode;
+}
+
+function persistExplorerSession() {
+  const shouldSave = Boolean(
+    state.user ||
+    state.schoolChosen ||
+    (state.explorer.displayName && state.explorer.displayName.trim()) ||
+    state.explorer.score > 0 ||
+    state.explorer.harvestedFruits.size > 0 ||
+    state.explorer.visitedBranches.size > 0 ||
+    state.explorer.cluesHeard.size > 0 ||
+    state.explorer.januaryTasks.size > 0 ||
+    state.explorer.leavesPosted > 0
+  );
+  if (!shouldSave) return;
+  ensureExplorerCode();
+  const storage = typeof localStorage !== 'undefined' ? localStorage : null;
+  const snapshot = {
+    lang: state.lang,
+    schoolChosen: state.schoolChosen,
+    avatarChosen: state.avatarChosen,
+    explorer: state.explorer
+  };
+  saveExplorerSession(storage, snapshot);
+  if (isValidExplorerCode(state.explorer.explorerCode)) {
+    saveLocalProfileByCode(storage, snapshot);
+  }
+}
+
+function resetLocalSession() {
+  clearExplorerSession(typeof localStorage !== 'undefined' ? localStorage : null);
+  state.explorer = {
+    displayName: '',
+    explorerCode: '',
+    school: '',
+    country: 'INT',
+    avatarId: 'dove',
+    contactEmail: '',
+    score: 0,
+    harvestedFruits: new Set(),
+    visitedBranches: new Set(),
+    cluesHeard: new Set(),
+    leavesPosted: 0,
+    januaryTasks: new Set()
+  };
+  state.schoolChosen = false;
+  state.avatarChosen = false;
+  state.isGuest = false;
+  state.codeResumeErr = '';
+}
+
+const initialSavedSession = loadExplorerSession(typeof localStorage !== 'undefined' ? localStorage : null);
+if (initialSavedSession) {
+  if (!params.get('lang') && initialSavedSession.lang) {
+    state.lang = initialSavedSession.lang;
+  }
+  const mergedInit = mergeExplorerProfile(
+    { explorer: state.explorer, schoolChosen: state.schoolChosen, avatarChosen: state.avatarChosen },
+    initialSavedSession,
+    { preferIncomingIdentity: false }
+  );
+  state.explorer = mergedInit.explorer;
+  state.schoolChosen = mergedInit.schoolChosen;
+  state.avatarChosen = mergedInit.avatarChosen;
+}
 
 function g() {
   return GUIDE_UI[state.lang] || GUIDE_UI.en;
@@ -158,8 +258,8 @@ function speakDoveClue(branchId = state.activeBranchId) {
   ambientAudio.unlock();
   const branches = state.portalData?.branches || [];
   const branch = branches.find((b) => b.id === branchId) || branches[0];
-  const text = branch ? pickText(branch.doveClue, state.lang) : t().doveWelcome;
-  state.doveBubble = text;
+  state.doveBubbleSource = branch ? { kind: 'branch', branchId: branch.id } : { kind: 'welcome' };
+  const text = resolveDoveBubbleText(state.doveBubbleSource, branches, state.lang, t().doveWelcome);
   state.doveSpeaking = true;
   ambientAudio.setDucked(true);
 
@@ -178,6 +278,8 @@ function speakDoveClue(branchId = state.activeBranchId) {
       const utter = new SpeechSynthesisUtterance(text);
       const langMap = { tr: 'tr-TR', en: 'en-US', ro: 'ro-RO', uk: 'uk-UA' };
       utter.lang = langMap[state.lang] || 'en-US';
+      const chosenVoice = selectSpeechVoice(window.speechSynthesis.getVoices?.() || [], state.lang);
+      if (chosenVoice) utter.voice = chosenVoice;
       utter.rate = 0.98;
       utter.onend = () => {
         state.doveSpeaking = false;
@@ -212,6 +314,7 @@ function speakDoveClue(branchId = state.activeBranchId) {
 }
 
 async function syncProfileIfSignedIn() {
+  persistExplorerSession();
   if (!state.user) return;
   try {
     await saveExplorerProfile(state.user, {
@@ -246,8 +349,16 @@ async function fetchPortalData() {
   if (apkRes && apkRes.ok) {
     state.apkInfo = await apkRes.json();
   }
-  const schoolObj = state.portalData.schools?.find((s) => s.name === state.explorer.school);
-  if (schoolObj) state.explorer.country = schoolObj.country;
+  if (state.explorer.school) {
+    const schoolObj = state.portalData.schools?.find((s) => s.name === state.explorer.school);
+    if (schoolObj) {
+      state.explorer.country = schoolObj.country;
+    } else if (paramSchool && state.explorer.school === paramSchool) {
+      state.explorer.school = '';
+      state.schoolChosen = false;
+      state.explorer.country = 'INT';
+    }
+  }
 }
 
 function syncSceneData() {
@@ -301,6 +412,8 @@ function speakText(text) {
     const utter = new SpeechSynthesisUtterance(text);
     const langMap = { tr: 'tr-TR', en: 'en-US', ro: 'ro-RO', uk: 'uk-UA' };
     utter.lang = langMap[state.lang] || 'en-US';
+    const chosenVoice = selectSpeechVoice(window.speechSynthesis.getVoices?.() || [], state.lang);
+    if (chosenVoice) utter.voice = chosenVoice;
     utter.rate = 0.97;
     const done = () => { ambientAudio.setDucked(false); };
     utter.onend = done;
@@ -375,6 +488,16 @@ function openView(view, extra = {}) {
   renderDrawer();
 }
 
+function markJanuaryPadletExplored() {
+  if (state.explorer.januaryTasks.has('jan-padlet')) return;
+  state.explorer.januaryTasks.add('jan-padlet');
+  state.explorer.score += 15;
+  syncProfileIfSignedIn();
+  showToast(`📋 ${t().janPadletDone}`);
+  renderChrome();
+  if (state.view === 'card' && !state.modal) renderDrawer();
+}
+
 function runStationAction(action) {
   if (!action) return;
   if (action === 'fruit') {
@@ -387,7 +510,6 @@ function runStationAction(action) {
   else if (action === 'etwinning') openView('etwinning');
   else if (action === 'missions') openView('missions');
   else {
-    if (action === 'ebulletins') state.explorer.januaryTasks.add('jan-padlet');
     openView(action);
   }
 }
@@ -500,7 +622,6 @@ function handleSceneSelect(target) {
   } else if (target.kind === 'totem') {
     state.view = target.id;
     state.modal = null;
-    if (target.id === 'ebulletins') state.explorer.januaryTasks.add('jan-padlet');
     renderDrawer();
     renderChrome();
   } else if (target.kind === 'branch') {
@@ -610,6 +731,7 @@ function triggerPosterZoomEnter(savePassport = true, startMode = null) {
   if (savePassport) {
     state.explorer.januaryTasks.add('jan-passport');
     if (state.explorer.score === 0) state.explorer.score += 10;
+    persistExplorerSession();
     syncProfileIfSignedIn();
   }
   state.zoomingIn = true;
@@ -631,7 +753,7 @@ function triggerPosterZoomEnter(savePassport = true, startMode = null) {
       setTimeout(() => showToast(`👆 ${g().walkHint}`), 900);
     }
     setTimeout(() => showToast(LU().posterReminder), 6500);
-    state.doveBubble = '';
+    state.doveBubbleSource = null;
     live?.beat();
     renderChrome();
     renderFlashCard();
@@ -807,8 +929,8 @@ function renderChrome() {
       b.onclick = () => {
         state.modal = null;
         state.view = b.dataset.nav;
+        if (state.view !== 'rank') { state.rankConfirmOpen = false; state.rankDraft = null; }
         if (state.view === 'tree') treeScene?.teleportTo('center-tree');
-        if (state.view === 'ebulletins') state.explorer.januaryTasks.add('jan-padlet');
         renderChrome();
         renderDrawer();
       };
@@ -875,8 +997,10 @@ function renderChrome() {
 
 function setLang(code) {
   if (!['en', 'tr', 'ro', 'uk'].includes(code)) return;
+  stopVoice();
   state.lang = code;
   document.documentElement.lang = state.lang;
+  persistExplorerSession();
   syncSceneData();
   syncWorldData();
   renderChrome();
@@ -949,10 +1073,11 @@ function renderDoveWidget() {
   const d = t();
   const dw = document.getElementById('dove-widget');
   if (!dw) return;
+  const bubbleText = resolveDoveBubbleText(state.doveBubbleSource, state.portalData?.branches || [], state.lang, d.doveWelcome);
   dw.innerHTML = `
-    ${state.doveBubble ? `
+    ${bubbleText ? `
       <div class="dove-bubble">
-        <div>${esc(state.doveBubble)}</div>
+        <div>${esc(bubbleText)}</div>
         <div class="dove-bubble-actions">
           ${state.doveSpeaking ? `<button class="btn-secondary" id="dove-stop">■ ${esc(d.doveStop)}</button>` : ''}
           <button class="btn-link" id="dove-dismiss">${esc(d.close)}</button>
@@ -966,7 +1091,7 @@ function renderDoveWidget() {
   `;
   dw.querySelector('#dove-fab').onclick = () => speakDoveClue(state.activeBranchId);
   dw.querySelector('#dove-stop')?.addEventListener('click', stopVoice);
-  dw.querySelector('#dove-dismiss')?.addEventListener('click', () => { stopVoice(); state.doveBubble = ''; renderDoveWidget(); });
+  dw.querySelector('#dove-dismiss')?.addEventListener('click', () => { stopVoice(); state.doveBubbleSource = null; renderDoveWidget(); });
 }
 
 function stopEntryTimer() {
@@ -979,38 +1104,42 @@ function pauseEntryAuto() {
   entryPaused = true;
   stopEntryTimer();
   const el = document.getElementById('entry-auto');
-  if (el) { el.classList.add('paused'); el.querySelector('span').textContent = LU().autoPaused; }
+  if (el) { el.classList.add('paused'); el.querySelector('span').textContent = LU().entryHint || LU().autoPaused; }
 }
 
 function startEntryTimer() {
-  if (new URLSearchParams(window.location.search).get('capture') === '1') return;
-  if (entryPaused || entryTimer) return;
-  entryTimer = setInterval(() => {
-    entryRemaining -= 1;
-    const el = document.getElementById('entry-auto');
-    if (el) {
-      el.querySelector('span').textContent = LU().autoEnter(Math.max(0, entryRemaining));
-      el.querySelector('i').style.width = `${Math.max(0, (entryRemaining / 12) * 100)}%`;
-    }
-    if (entryRemaining <= 0) {
-      stopEntryTimer();
-      if (state.showEntry && !state.zoomingIn) readEntryForm(true);
-    }
-  }, 1000);
+  // Entry screen stays open until the student explicitly chooses school/name or Guest.
+  entryPaused = true;
+  stopEntryTimer();
 }
 
 function readEntryForm(enter) {
   const root = document.getElementById('entry-root');
   const sel = root?.querySelector('#entry-school');
   if (sel) {
-    state.explorer.school = sel.value;
-    state.explorer.country = sel.options[sel.selectedIndex]?.dataset.country || 'INT';
+    const val = sel.value.trim();
+    if (val) {
+      state.explorer.school = val;
+      state.explorer.country = sel.options[sel.selectedIndex]?.dataset.country || resolveSchoolCountry(val, state.portalData?.schools || []);
+      state.schoolChosen = true;
+    } else {
+      state.explorer.school = '';
+      state.explorer.country = 'INT';
+      state.schoolChosen = false;
+    }
   }
   const nm = root?.querySelector('#entry-name');
   if (nm) state.explorer.displayName = nm.value.trim();
   const em = root?.querySelector('#entry-email');
   if (em) state.explorer.contactEmail = em.value.trim();
-  if (enter) triggerPosterZoomEnter(!!state.explorer.displayName);
+  if (enter) {
+    const passportReady = isEntryPassportComplete({
+      schoolChosen: state.schoolChosen,
+      school: state.explorer.school,
+      displayName: state.explorer.displayName
+    });
+    triggerPosterZoomEnter(passportReady);
+  }
 }
 
 function refreshEntryLive() {
@@ -1034,8 +1163,52 @@ function renderEntryOverlay() {
   const d = t();
   const T = LU();
   const schools = state.portalData.schools || [];
+  const needSchool = !state.schoolChosen || !state.explorer.school;
   const needName = !state.explorer.displayName;
   const needAvatar = !state.avatarChosen;
+  const hasSavedPassport = isEntryPassportComplete({
+    schoolChosen: state.schoolChosen,
+    school: state.explorer.school,
+    displayName: state.explorer.displayName
+  });
+  const resumeName = (state.explorer.displayName || state.user?.displayName || '').trim();
+  const resumeSchool = state.schoolChosen && state.explorer.school ? state.explorer.school : '';
+  const googleIconSvg = `<span class="btn-google-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3.01h3.88c2.27-2.09 3.58-5.17 3.58-8.84z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.28v3.11A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.29 14.28A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.28V6.61H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4.01-3.11z"/><path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4.01 3.11c.94-2.84 3.59-4.95 6.71-4.95z"/></svg></span>`;
+  const validCode = isValidExplorerCode(state.explorer.explorerCode) ? state.explorer.explorerCode : '';
+  const resumeCardHtml = (isSignedIn) => `
+    <div class="entry-resume-card" id="entry-resume-card">
+      <div class="entry-resume-head">
+        <div class="entry-resume-avatar">${renderAvatarSvg(state.explorer.avatarId || 'dove', 30)}</div>
+        <div class="entry-resume-meta">
+          <span class="entry-resume-badge">✓ ${esc(isSignedIn ? T.signedInAs : T.savedSession)}</span>
+          <strong>${esc(resumeName || T.welcomeBack)}</strong>
+          <small>${esc([resumeSchool, `★ ${state.explorer.score}`].filter(Boolean).join(' · '))}</small>
+          ${validCode ? `<span class="explorer-code-pill" id="entry-explorer-code" title="${esc(T.explorerCodeNote)}">🔑 ${esc(T.explorerCodeLabel)}: ${esc(validCode)}</span>` : ''}
+        </div>
+      </div>
+      <div class="entry-resume-actions">
+        <button type="button" class="btn-primary" id="entry-resume">▶ ${esc(T.continueAsBtn(resumeName || d.explorerFallback || 'Explorer'))}</button>
+        <button type="button" class="btn-link" id="${isSignedIn ? 'entry-signout' : 'entry-clear-saved'}">${esc(isSignedIn ? T.switchAccount : T.clearSaved)}</button>
+      </div>
+    </div>
+  `;
+  const codeResumeHtml = `
+    <details class="entry-more entry-code-resume" id="entry-code-box" ${state.codeResumeErr ? 'open' : ''}>
+      <summary>${esc(T.codeResumeToggle)}</summary>
+      <div class="code-resume-row">
+        <input id="entry-code-input" maxlength="20" placeholder="${esc(T.codeResumePh)}" autocomplete="off" />
+        <button type="button" class="btn-secondary" id="entry-code-btn">${esc(T.codeResumeBtn)}</button>
+      </div>
+      ${state.codeResumeErr ? `<div class="code-resume-err" id="entry-code-err">${esc(state.codeResumeErr)}</div>` : ''}
+    </details>
+  `;
+  const authSectionHtml = state.user
+    ? resumeCardHtml(true)
+    : `
+      ${hasSavedPassport ? resumeCardHtml(false) : ''}
+      <button type="button" class="btn-google" id="entry-google">${googleIconSvg}<span>${esc(d.googleSignInBtn)}</span></button>
+      ${!hasSavedPassport ? codeResumeHtml : ''}
+    `;
   root.innerHTML = `
     <div class="entry-overlay" id="entry-overlay">
       <div class="entry-card">
@@ -1052,7 +1225,7 @@ function renderEntryOverlay() {
             </div>
           </div>
           <button class="btn-primary entry-go" id="poster-zoom-btn" type="button">${esc(d.zoomEnterBtn)}</button>
-          <div class="entry-auto" id="entry-auto"><span>${esc(entryPaused ? T.autoPaused : T.autoEnter(entryRemaining))}</span><b><i style="width:${(entryRemaining / 12) * 100}%"></i></b></div>
+          <div class="entry-auto paused" id="entry-auto"><span>${esc(T.entryHint || T.autoPaused)}</span></div>
         </div>
         <form class="passport-form" id="passport-form" novalidate>
           <div class="entry-top">
@@ -1061,10 +1234,13 @@ function renderEntryOverlay() {
               ${[['en', 'EN'], ['tr', 'TR'], ['ro', 'RO'], ['uk', 'UK']].map(([code, lbl]) => `<button type="button" class="lang-btn ${state.lang === code ? 'active' : ''}" data-entry-lang="${code}">${lbl}</button>`).join('')}
             </div>
           </div>
-          <label class="field need-ok">
+          ${authSectionHtml}
+          <div class="entry-divider"><span>${esc(T.orManual)}</span></div>
+          <label class="field ${needSchool ? 'need' : 'need-ok'}" id="field-school">
             <span>${esc(d.schoolLabel)} <em class="req">* ${esc(T.required)}</em></span>
             <select id="entry-school">
-              ${schools.map((s) => `<option value="${esc(s.name)}" data-country="${esc(s.country)}" ${state.explorer.school === s.name ? 'selected' : ''}>${FLAGS[s.country] || ''} ${esc(s.name)}</option>`).join('')}
+              <option value="" data-country="INT" ${needSchool ? 'selected' : ''}>${esc(d.schoolPlaceholder)}</option>
+              ${schools.map((s) => `<option value="${esc(s.name)}" data-country="${esc(s.country)}" ${!needSchool && state.explorer.school === s.name ? 'selected' : ''}>${FLAGS[s.country] || ''} ${esc(s.name)}</option>`).join('')}
             </select>
           </label>
           <label class="field ${needName ? 'need' : ''}" id="field-name">
@@ -1084,7 +1260,6 @@ function renderEntryOverlay() {
           <div class="btn-row">
             <button type="submit" class="btn-primary">${esc(d.passportOpenBtn)}</button>
             <button type="button" class="btn-guest" id="entry-guest">${esc(T.guestBtn)}</button>
-            <button type="button" class="btn-link" id="entry-google">${esc(d.googleSignInBtn)}</button>
           </div>
           ${state.authError ? `<div class="notice-box" style="margin-top:8px">${esc(state.authError)} <a href="${esc(getStandaloneUrl())}" target="_blank" rel="noopener noreferrer">${esc(d.openInBrowser)} ↗</a></div>` : ''}
           <p class="small-note">🛡️ ${esc(d.privacyNotice)}</p>
@@ -1113,31 +1288,128 @@ function renderEntryOverlay() {
   ['pointerdown', 'keydown', 'focusin'].forEach((ev) => form.addEventListener(ev, pauseEntryAuto));
   root.querySelectorAll('[data-entry-lang]').forEach((b) => { b.onclick = () => { readEntryForm(false); setLang(b.dataset.entryLang); }; });
   root.querySelectorAll('[data-av]').forEach((b) => {
-    b.onclick = () => { readEntryForm(false); state.explorer.avatarId = b.dataset.av; state.avatarChosen = true; renderEntryOverlay(); };
+    b.onclick = () => { readEntryForm(false); state.explorer.avatarId = b.dataset.av; state.avatarChosen = true; persistExplorerSession(); renderEntryOverlay(); };
+  });
+  root.querySelector('#entry-school')?.addEventListener('change', (e) => {
+    const chosen = Boolean(e.target.value.trim());
+    root.querySelector('#field-school')?.classList.toggle('need', !chosen);
+    root.querySelector('#field-school')?.classList.toggle('need-ok', chosen);
   });
   root.querySelector('#entry-name').addEventListener('input', (e) => {
     root.querySelector('#field-name').classList.toggle('need', !e.target.value.trim());
   });
   root.querySelector('#poster-zoom-trigger').onclick = () => readEntryForm(true);
   root.querySelector('#poster-zoom-btn').onclick = () => readEntryForm(true);
-  root.querySelector('#entry-x').onclick = () => { readEntryForm(false); triggerPosterZoomEnter(!!state.explorer.displayName); };
+  root.querySelector('#entry-x').onclick = () => {
+    readEntryForm(false);
+    const passportReady = isEntryPassportComplete({
+      schoolChosen: state.schoolChosen,
+      school: state.explorer.school,
+      displayName: state.explorer.displayName
+    });
+    triggerPosterZoomEnter(passportReady);
+  };
   root.querySelector('#entry-demo-card')?.addEventListener('click', () => { pauseEntryAuto(); openEntryDemoModal(); });
   root.querySelector('#entry-poster-card').onclick = () => { pauseEntryAuto(); poster?.open(); };
   root.querySelector('#entry-guest').onclick = () => { readEntryForm(false); triggerPosterZoomEnter(false); };
-  root.querySelector('#entry-google').onclick = async () => {
-    try {
-      state.authError = '';
-      readEntryForm(false);
-      await signInWithGoogle();
-      triggerPosterZoomEnter(true);
-    } catch {
-      state.authError = d.popupBlockedHint;
+  root.querySelector('#entry-resume')?.addEventListener('click', () => {
+    readEntryForm(false);
+    const passportReady = Boolean(state.user) || isEntryPassportComplete({
+      schoolChosen: state.schoolChosen,
+      school: state.explorer.school,
+      displayName: state.explorer.displayName
+    });
+    triggerPosterZoomEnter(passportReady);
+  });
+  root.querySelector('#entry-signout')?.addEventListener('click', async () => {
+    try { await signOutUser(); } catch { /* ignore sign-out network error */ }
+    state.user = null;
+    state.notes = [];
+    state.adminResponses = null;
+    resetLocalSession();
+    renderEntryOverlay();
+    renderChrome();
+  });
+  root.querySelector('#entry-clear-saved')?.addEventListener('click', () => {
+    resetLocalSession();
+    renderEntryOverlay();
+    renderChrome();
+  });
+  const handleCodeResume = () => {
+    const raw = root.querySelector('#entry-code-input')?.value || '';
+    const code = normalizeExplorerCode(raw);
+    const found = findLocalProfileByCode(typeof localStorage !== 'undefined' ? localStorage : null, code);
+    if (!found) {
+      state.codeResumeErr = T.codeNotFound;
       renderEntryOverlay();
+      return;
     }
+    state.codeResumeErr = '';
+    const merged = mergeExplorerProfile(
+      { explorer: state.explorer, schoolChosen: state.schoolChosen, avatarChosen: state.avatarChosen },
+      found,
+      { preferIncomingIdentity: true }
+    );
+    state.explorer = merged.explorer;
+    state.schoolChosen = merged.schoolChosen;
+    state.avatarChosen = merged.avatarChosen;
+    persistExplorerSession();
+    syncSceneData();
+    renderEntryOverlay();
+    renderChrome();
   };
+  root.querySelector('#entry-code-btn')?.addEventListener('click', handleCodeResume);
+  root.querySelector('#entry-code-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleCodeResume();
+    }
+  });
+  const googleBtn = root.querySelector('#entry-google');
+  if (googleBtn) {
+    googleBtn.onclick = async () => {
+      try {
+        state.authError = '';
+        readEntryForm(false);
+        const res = await signInWithGoogle();
+        if (res?.redirected) return;
+        if (res?.user) {
+          state.user = res.user;
+          const cloudProfile = await fetchExplorerProfile(res.user);
+          if (cloudProfile) {
+            const merged = mergeExplorerProfile(
+              { explorer: state.explorer, schoolChosen: state.schoolChosen, avatarChosen: state.avatarChosen },
+              cloudProfile,
+              { preferIncomingIdentity: false }
+            );
+            state.explorer = merged.explorer;
+            state.schoolChosen = merged.schoolChosen;
+            state.avatarChosen = merged.avatarChosen;
+          }
+          if (!state.explorer.displayName && res.user.displayName) {
+            state.explorer.displayName = res.user.displayName.trim().slice(0, 40);
+          }
+          if (state.explorer.school && state.explorer.country === 'INT') {
+            state.explorer.country = resolveSchoolCountry(state.explorer.school, state.portalData?.schools || []);
+          }
+          persistExplorerSession();
+          syncSceneData();
+        }
+        triggerPosterZoomEnter(true);
+      } catch {
+        state.authError = d.popupBlockedHint;
+        renderEntryOverlay();
+      }
+    };
+  }
   form.onsubmit = (e) => {
     e.preventDefault();
     readEntryForm(false);
+    if (!state.schoolChosen || !state.explorer.school) {
+      root.querySelector('#field-school')?.classList.add('need', 'shake');
+      root.querySelector('#entry-school')?.focus();
+      return;
+    }
     if (!state.explorer.displayName) {
       root.querySelector('#field-name').classList.add('need', 'shake');
       root.querySelector('#entry-name').focus();
@@ -1170,7 +1442,7 @@ function renderDrawer() {
       <p style="font-size:14.5px;line-height:1.58;margin-top:0">${esc(pickText(b.summary, state.lang))}</p>
       <div class="btn-row" style="margin-bottom:14px">
         <button class="btn-primary" id="modal-hang-leaf">🍃 ${esc(d.branchModalHangLeaf)}</button>
-        <a class="btn-secondary" href="${esc(b.padletUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.branchModalPadlet)} ↗</a>
+        <a class="btn-secondary" href="${esc(b.padletUrl)}" data-branch-padlet="${esc(b.id)}" target="_blank" rel="noopener noreferrer">${esc(d.branchModalPadlet)} ↗</a>
         <a class="btn-secondary" href="${esc(b.twinspaceUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.branchModalTwinspace)} ↗</a>
         <button class="btn-secondary" id="modal-dove-clue">🕊️ ${esc(d.doveBtn)}</button>
       </div>
@@ -1178,7 +1450,7 @@ function renderDrawer() {
         <div class="card" style="margin-bottom:14px">
           <h3>♫ ${esc(d.branchModalAudio)}</h3>
           <audio class="audio-el" controls preload="none" src="${esc(b.audioSrc)}"></audio>
-          <p class="small-note">${esc(b.audioTranscript)}</p>
+          <p class="small-note">${esc(formatAudioTranscript(b.audioTranscript, state.lang))}</p>
         </div>
       ` : ''}
       ${eb ? `
@@ -1252,7 +1524,7 @@ function renderDrawer() {
       <p style="font-size:14px;line-height:1.55">${esc(pickText(p.description, state.lang))}</p>
       <p class="small-note"><strong>${esc(p.school)}</strong> · ${esc(p.credit || '')} ${p.date ? `(${esc(p.date)})` : ''}<br/>${esc(pickText(p.evidenceNote, state.lang))}</p>
       <div class="btn-row">
-        ${p.sourceUrl ? `<a class="btn-primary" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(G.productOpen)}</a>` : ''}
+        ${p.sourceUrl ? `<a class="btn-primary" href="${esc(p.sourceUrl)}" data-branch-padlet="${esc(p.branchId || '')}" target="_blank" rel="noopener noreferrer">${esc(G.productOpen)}</a>` : ''}
         ${p.extraUrl ? `<a class="btn-secondary" href="${esc(p.extraUrl)}" target="_blank" rel="noopener noreferrer">Link ↗</a>` : ''}
         ${p.branchId ? `<button class="btn-secondary" data-open-branch="${esc(p.branchId)}">🌿 ${esc(d.navTree)}</button>` : ''}
       </div>
@@ -1307,7 +1579,7 @@ function renderDrawer() {
   } else if (state.view === 'pdf') {
     const G = g();
     title = G.pdfTitle;
-    sub = `${state.explorer.displayName || 'Peace Explorer'} · ${state.explorer.school}`;
+    sub = `${state.explorer.displayName || 'Peace Explorer'} · ${getDisplaySchool(state.explorer.school)}`;
     body = state.pdfUrl ? `
       <div class="btn-row" style="margin:0 0 10px">
         <a class="btn-primary" href="${esc(state.pdfUrl)}" download="PEACEVERSE-Mission-Sheet.pdf">${esc(G.pdfDownload)}</a>
@@ -1410,7 +1682,7 @@ function renderDrawer() {
       </div>
       <h3 style="color:var(--gold)">2026–2027 Monthly Padlet Boards</h3>
       <div class="grid-3">
-        ${state.portalData.branches.map((b) => `<a class="card" href="${esc(b.padletUrl)}" target="_blank" rel="noopener noreferrer"><strong>${esc(pickText(b.title, state.lang))}</strong><span class="small-note">${esc(d.openPadlet)} ↗</span></a>`).join('')}
+        ${state.portalData.branches.map((b) => `<a class="card" href="${esc(b.padletUrl)}" data-branch-padlet="${esc(b.id)}" target="_blank" rel="noopener noreferrer"><strong>${esc(pickText(b.title, state.lang))}</strong><span class="small-note">${esc(d.openPadlet)} ↗</span></a>`).join('')}
       </div>
     `;
   } else if (state.view === 'teams') {
@@ -1566,12 +1838,51 @@ function renderDrawer() {
     sub = d.rankSub;
     const rows = state.portalData.leaderboard || [];
     const schools = state.portalData.schoolTotals || [];
+    const allSchools = state.portalData.schools || [];
+    const draft = state.rankDraft || {
+      alias: state.explorer.displayName || '',
+      school: state.schoolChosen ? state.explorer.school : '',
+      country: state.schoolChosen ? state.explorer.country : 'INT',
+      avatarId: state.explorer.avatarId || 'dove'
+    };
     body = `
       <div class="btn-row" style="margin-bottom:14px">
-        <button class="btn-primary" id="rank-publish">🏆 ${esc(d.rankPublishBtn)}</button>
+        <button class="btn-primary" id="rank-publish" aria-expanded="${state.rankConfirmOpen ? 'true' : 'false'}">🏆 ${esc(d.rankPublishBtn)}</button>
         <button class="btn-secondary ${state.rankTab === 'explorers' ? 'active' : ''}" id="rank-tab-exp">${esc(d.rankExplorersTab)}</button>
         <button class="btn-secondary ${state.rankTab === 'schools' ? 'active' : ''}" id="rank-tab-sch">${esc(d.rankSchoolsTab)}</button>
       </div>
+      ${state.rankConfirmOpen ? `
+        <div class="rank-confirm-card" id="rank-confirm-card" role="region" aria-label="${esc(d.rankPreviewTitle)}">
+          <h3>${esc(d.rankPreviewTitle)}</h3>
+          <p class="small-note">${esc(d.rankPreviewNote)}</p>
+          <div class="grid-2">
+            <label class="field ${!draft.school ? 'need' : ''}" id="rank-field-school">
+              <span>${esc(d.schoolLabel)} <em class="req">*</em></span>
+              <select id="rank-school">
+                <option value="" data-country="INT" ${!draft.school ? 'selected' : ''}>${esc(d.schoolPlaceholder)}</option>
+                ${allSchools.map((s) => `<option value="${esc(s.name)}" data-country="${esc(s.country)}" ${draft.school === s.name ? 'selected' : ''}>${FLAGS[s.country] || ''} ${esc(s.name)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field ${draft.alias.trim().length < 2 ? 'need' : ''}" id="rank-field-alias">
+              <span>${esc(d.nameLabel)} <em class="req">*</em></span>
+              <input id="rank-alias" maxlength="36" placeholder="${esc(d.namePlaceholder)}" value="${esc(draft.alias)}" />
+            </label>
+          </div>
+          <div class="field">
+            <span>${esc(d.avatarLabel)}</span>
+            <div class="avatar-grid rank-confirm-avatars">
+              ${AVATARS.map((av) => `<button type="button" class="avatar-opt ${draft.avatarId === av.id ? 'selected' : ''}" data-rank-av="${av.id}" title="${esc(pickText(av.label, state.lang))}">${renderAvatarSvg(av.id, 30)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="rank-preview-box" id="rank-preview-box">
+            ${renderRankPreviewInner(draft)}
+          </div>
+          <div class="btn-row" style="margin-top:12px">
+            <button type="button" class="btn-primary" id="rank-confirm-submit" ${state.rankPublishing ? 'disabled' : ''}>✓ ${esc(state.rankPublishing ? d.rankPublishing : d.rankConfirmBtn)}</button>
+            <button type="button" class="btn-secondary" id="rank-confirm-cancel" ${state.rankPublishing ? 'disabled' : ''}>${esc(d.rankCancelBtn)}</button>
+          </div>
+        </div>
+      ` : ''}
       <div style="display:flex;flex-direction:column;gap:8px">
         ${state.rankTab === 'explorers' ? (rows.length ? rows.map((row, idx) => `
           <div class="rank-row">
@@ -1612,7 +1923,7 @@ function renderDrawer() {
           ${state.explorer.contactEmail ? `<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-bottom:10px"><input type="checkbox" id="card-inc-email" ${state.cardIncludeEmail ? 'checked' : ''} /> ${esc(d.cardIncludeEmail)}</label>` : ''}
           <div class="btn-row">
             <button class="btn-primary" id="card-dl">⬇️ ${esc(d.cardDownloadBtn)}</button>
-            <a class="btn-secondary" href="${esc(state.portalData.links.januaryPadlet)}" target="_blank" rel="noopener noreferrer">${esc(d.cardSharePadlet)} ↗</a>
+            <a class="btn-secondary" id="card-jan-padlet" data-jan-padlet="1" href="${esc(state.portalData.links.januaryPadlet)}" target="_blank" rel="noopener noreferrer">${esc(d.cardSharePadlet)} ↗</a>
           </div>
         </div>
         <div>
@@ -1745,6 +2056,8 @@ function renderDrawer() {
     if (dv) dv.pause();
     ambientAudio.setSuspended(false);
     state.modal = null;
+    state.rankConfirmOpen = false;
+    state.rankDraft = null;
     if (state.view !== 'tree') state.view = 'tree';
     renderDrawer();
     renderChrome();
@@ -1775,13 +2088,33 @@ function renderDrawer() {
   if (state.view === 'card' && !state.modal) refreshCardPreview();
 }
 
+function renderRankPreviewInner(draft) {
+  const d = t();
+  const safeAlias = String(draft?.alias || '').trim() || 'Explorer';
+  const schoolName = String(draft?.school || '').trim();
+  const country = schoolName ? resolveSchoolCountry(schoolName, state.portalData?.schools || []) : 'INT';
+  const avatarId = draft?.avatarId || 'dove';
+  const badgeLabel = d.badges[getBadgeKey(state.explorer.score)] || '';
+  const totalBranches = state.portalData?.branches?.length || 9;
+  const totalFruits = state.portalData?.fruits?.length || 12;
+  return `
+    ${renderAvatarSvg(avatarId, 46)}
+    <div class="rank-preview-meta">
+      <div><strong style="color:#fff5dc">${esc(safeAlias)}</strong> <span class="badge blue">${esc(country)}</span></div>
+      <div class="small-note ${schoolName ? '' : 'need-text'}" style="margin:0">${schoolName ? `${FLAGS[country] || ''} ${esc(schoolName)}` : `⚠️ ${esc(d.rankNotSelected)}`}</div>
+      <div class="small-note" style="margin:0">${esc(badgeLabel)} · 🍎 ${state.explorer.harvestedFruits.size}/${totalFruits} · 🌿 ${state.explorer.visitedBranches.size}/${totalBranches}</div>
+    </div>
+    <div class="rank-score">${state.explorer.score} ★</div>
+  `;
+}
+
 async function refreshCardPreview() {
   const doneSet = new Set(state.explorer.januaryTasks);
   if (state.explorer.harvestedFruits.size >= 3) doneSet.add('jan-fruit');
   const url = await generateJanuaryScoreCard({
     displayName: state.explorer.displayName || 'Peace Explorer',
     avatarId: state.explorer.avatarId,
-    school: state.explorer.school,
+    school: getDisplaySchool(state.explorer.school),
     country: state.explorer.country,
     contactEmail: state.explorer.contactEmail,
     includeEmail: state.cardIncludeEmail,
@@ -1875,7 +2208,7 @@ function bindDrawerEvents(root, closeAll) {
     const url = await generateKindnessPostcard({
       displayName: state.explorer.displayName || 'Anonymous Explorer',
       avatarId: state.explorer.avatarId,
-      school: state.explorer.school,
+      school: getDisplaySchool(state.explorer.school),
       country: state.explorer.country,
       message: msg,
       lang: state.lang
@@ -1923,34 +2256,165 @@ function bindDrawerEvents(root, closeAll) {
   root.querySelector('#museum-idea')?.addEventListener('click', () => openView('garden', { gardenTab: 'board' }));
   root.querySelector('#museum-ask')?.addEventListener('click', () => live?.openDock('qa'));
   root.querySelector('#museum-capture')?.addEventListener('click', () => { closeAll(); setTimeout(() => poster?.capture(), 150); });
+  root.querySelectorAll('[data-jan-padlet], [data-branch-padlet]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const isJan =
+        el.dataset.janPadlet === '1' ||
+        isJanuaryPadletTarget({
+          branchId: el.dataset.branchPadlet || '',
+          url: el.getAttribute('href') || '',
+          januaryPadletUrl: state.portalData?.links?.januaryPadlet || ''
+        });
+      if (isJan) markJanuaryPadletExplored();
+    });
+  });
+
   root.querySelector('#rank-tab-exp')?.addEventListener('click', () => { state.rankTab = 'explorers'; renderDrawer(); });
   root.querySelector('#rank-tab-sch')?.addEventListener('click', () => { state.rankTab = 'schools'; renderDrawer(); });
-  root.querySelector('#rank-publish')?.addEventListener('click', async () => {
-    const headers = { 'Content-Type': 'application/json' };
-    if (state.user) {
-      const token = await state.user.getIdToken();
-      headers.Authorization = `Bearer ${token}`;
+  root.querySelector('#rank-publish')?.addEventListener('click', () => {
+    if (state.rankConfirmOpen && !state.rankPublishing) {
+      state.rankConfirmOpen = false;
+      state.rankDraft = null;
+      renderDrawer();
+      return;
     }
-    const res = await fetch('/api/leaderboard', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        entryKey: state.user ? undefined : state.sessionEntryKey,
-        alias: state.explorer.displayName || 'Explorer',
-        avatarId: state.explorer.avatarId,
-        school: state.explorer.school,
-        country: state.explorer.country,
-        score: state.explorer.score,
-        fruitsCount: state.explorer.harvestedFruits.size,
-        branchesCount: state.explorer.visitedBranches.size
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) { showToast(data.error === 'pii_blocked' ? d.wallErrPii : d.wallErrRate); return; }
-    state.portalData.leaderboard = data.leaderboard;
-    state.portalData.schoolTotals = data.schoolTotals;
-    showToast(d.rankPublished);
+    state.rankConfirmOpen = true;
+    state.rankDraft = {
+      alias: state.explorer.displayName || '',
+      school: state.schoolChosen ? state.explorer.school : '',
+      country: state.schoolChosen ? state.explorer.country : 'INT',
+      avatarId: state.explorer.avatarId || 'dove'
+    };
     renderDrawer();
+  });
+
+  const updateRankPreview = () => {
+    const box = root.querySelector('#rank-preview-box');
+    if (box && state.rankDraft) box.innerHTML = renderRankPreviewInner(state.rankDraft);
+  };
+  root.querySelector('#rank-school')?.addEventListener('change', (e) => {
+    if (!state.rankDraft) return;
+    const val = e.target.value.trim();
+    state.rankDraft.school = val;
+    state.rankDraft.country = val
+      ? (e.target.options[e.target.selectedIndex]?.dataset.country || resolveSchoolCountry(val, state.portalData?.schools || []))
+      : 'INT';
+    root.querySelector('#rank-field-school')?.classList.toggle('need', !val);
+    updateRankPreview();
+  });
+  root.querySelector('#rank-alias')?.addEventListener('input', (e) => {
+    if (!state.rankDraft) return;
+    state.rankDraft.alias = e.target.value;
+    root.querySelector('#rank-field-alias')?.classList.toggle('need', e.target.value.trim().length < 2);
+    updateRankPreview();
+  });
+  root.querySelectorAll('[data-rank-av]').forEach((b) => {
+    b.onclick = () => {
+      if (!state.rankDraft) return;
+      state.rankDraft.avatarId = b.dataset.rankAv;
+      root.querySelectorAll('[data-rank-av]').forEach((btn) => btn.classList.toggle('selected', btn.dataset.rankAv === state.rankDraft.avatarId));
+      updateRankPreview();
+    };
+  });
+  root.querySelector('#rank-confirm-cancel')?.addEventListener('click', () => {
+    if (state.rankPublishing) return;
+    state.rankConfirmOpen = false;
+    state.rankDraft = null;
+    renderDrawer();
+  });
+  root.querySelector('#rank-confirm-submit')?.addEventListener('click', async () => {
+    if (state.rankPublishing) return;
+    const draft = state.rankDraft || {
+      alias: root.querySelector('#rank-alias')?.value || '',
+      school: root.querySelector('#rank-school')?.value || '',
+      avatarId: state.explorer.avatarId || 'dove'
+    };
+    const check = validateLeaderboardSubmission({
+      alias: draft.alias,
+      school: draft.school,
+      avatarId: draft.avatarId,
+      schools: state.portalData?.schools || [],
+      allowedAvatars: state.portalData?.avatars || []
+    });
+    if (!check.ok) {
+      if (check.error === 'school_required') {
+        root.querySelector('#rank-field-school')?.classList.add('need', 'shake');
+        root.querySelector('#rank-school')?.focus();
+        showToast(d.rankSchoolRequired);
+      } else if (check.error === 'alias_required') {
+        root.querySelector('#rank-field-alias')?.classList.add('need', 'shake');
+        root.querySelector('#rank-alias')?.focus();
+        showToast(d.rankAliasRequired);
+      } else {
+        root.querySelector('#rank-field-alias')?.classList.add('need', 'shake');
+        root.querySelector('#rank-alias')?.focus();
+        showToast(d.wallErrPii);
+      }
+      return;
+    }
+
+    state.rankPublishing = true;
+    const submitBtn = root.querySelector('#rank-confirm-submit');
+    const cancelBtn = root.querySelector('#rank-confirm-cancel');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = d.rankPublishing; }
+    if (cancelBtn) cancelBtn.disabled = true;
+
+    state.explorer.displayName = check.payload.alias;
+    state.explorer.school = check.payload.school;
+    state.explorer.country = check.payload.country;
+    state.explorer.avatarId = check.payload.avatarId;
+    state.schoolChosen = true;
+    state.avatarChosen = true;
+    syncProfileIfSignedIn();
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (state.user) {
+        const token = await state.user.getIdToken();
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const res = await fetch('/api/leaderboard', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          entryKey: state.user ? undefined : state.sessionEntryKey,
+          alias: check.payload.alias,
+          avatarId: check.payload.avatarId,
+          school: check.payload.school,
+          country: check.payload.country,
+          score: state.explorer.score,
+          fruitsCount: state.explorer.harvestedFruits.size,
+          branchesCount: state.explorer.visitedBranches.size
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(
+          data.error === 'pii_blocked'
+            ? d.wallErrPii
+            : data.error === 'rate_limited'
+              ? d.wallErrRate
+              : d.rankErrorGeneric
+        );
+        return;
+      }
+      state.portalData.leaderboard = data.leaderboard;
+      state.portalData.schoolTotals = data.schoolTotals;
+      state.rankConfirmOpen = false;
+      state.rankDraft = null;
+      showToast(d.rankPublished);
+      renderRankPop();
+      renderChrome();
+      renderDrawer();
+    } catch {
+      showToast(d.rankErrorGeneric);
+    } finally {
+      state.rankPublishing = false;
+      const curSubmit = document.querySelector('#rank-confirm-submit');
+      const curCancel = document.querySelector('#rank-confirm-cancel');
+      if (curSubmit) { curSubmit.disabled = false; curSubmit.textContent = `✓ ${d.rankConfirmBtn}`; }
+      if (curCancel) curCancel.disabled = false;
+    }
   });
 
   // January Score Card events
@@ -1967,7 +2431,16 @@ function bindDrawerEvents(root, closeAll) {
   root.querySelector('#notes-signin')?.addEventListener('click', async () => {
     try { state.authError = ''; await signInWithGoogle(); } catch { state.authError = d.popupBlockedHint; renderDrawer(); }
   });
-  root.querySelector('#notes-signout')?.addEventListener('click', async () => { await signOutUser(); state.adminResponses = null; renderDrawer(); });
+  root.querySelector('#notes-signout')?.addEventListener('click', async () => {
+    try { await signOutUser(); } catch { /* ignore sign-out network error */ }
+    state.user = null;
+    state.notes = [];
+    state.adminResponses = null;
+    resetLocalSession();
+    renderChrome();
+    renderDrawer();
+    if (state.showEntry) renderEntryOverlay();
+  });
   root.querySelector('#note-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const titleVal = root.querySelector('#nf-title').value.trim();
@@ -2031,7 +2504,7 @@ async function openMissionPdf() {
       lang: state.lang,
       explorer: {
         displayName: state.explorer.displayName,
-        school: state.explorer.school,
+        school: getDisplaySchool(state.explorer.school),
         score: state.explorer.score,
         fruits: state.explorer.harvestedFruits.size
       },
@@ -2046,6 +2519,7 @@ async function openMissionPdf() {
     state.pdfUrl = URL.createObjectURL(blob);
     state.pdfPreview = canvas.toDataURL('image/jpeg', 0.82);
     state.explorer.januaryTasks.add('jan-pdf');
+    persistExplorerSession();
   } catch (err) {
     console.warn('PDF build failed:', err);
     showToast(g().saveErr);
@@ -2285,7 +2759,9 @@ async function sendLight(id) {
 
 async function boot() {
   document.documentElement.lang = state.lang;
-  state.explorer.score += state.seedsCollected.size * 5 + state.guide.completed.size * 2;
+  const baselineScore = state.seedsCollected.size * 5 + state.guide.completed.size * 2;
+  state.explorer.score = Math.max(state.explorer.score, baselineScore);
+  try { window.speechSynthesis?.getVoices?.(); } catch { /* ignore unsupported synthesis */ }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => null);
   }
@@ -2304,24 +2780,31 @@ async function boot() {
   subscribeAuthAndUserData(({ user, profile, notes }) => {
     state.user = user;
     state.notes = notes || [];
-    if (profile) {
-      state.explorer.displayName = profile.displayName || state.explorer.displayName;
-      state.explorer.avatarId = profile.avatarId || state.explorer.avatarId;
-      state.explorer.school = profile.school || state.explorer.school;
-      state.explorer.country = profile.country || state.explorer.country;
-      state.explorer.contactEmail = profile.contactEmail || state.explorer.contactEmail;
-      state.explorer.score = Math.max(state.explorer.score, Number(profile.score) || 0);
-      (profile.harvestedFruits || []).forEach((id) => state.explorer.harvestedFruits.add(id));
-      (profile.visitedBranches || []).forEach((id) => state.explorer.visitedBranches.add(id));
-      (profile.cluesHeard || []).forEach((id) => state.explorer.cluesHeard.add(id));
-      (profile.januaryTasks || []).forEach((id) => state.explorer.januaryTasks.add(id));
-      state.explorer.leavesPosted = Math.max(state.explorer.leavesPosted, Number(profile.leavesPosted) || 0);
+    if (user) {
+      if (profile) {
+        const merged = mergeExplorerProfile(
+          { explorer: state.explorer, schoolChosen: state.schoolChosen, avatarChosen: state.avatarChosen },
+          profile,
+          { preferIncomingIdentity: false }
+        );
+        state.explorer = merged.explorer;
+        state.schoolChosen = merged.schoolChosen;
+        state.avatarChosen = merged.avatarChosen;
+      }
+      if (!state.explorer.displayName && user.displayName) {
+        state.explorer.displayName = user.displayName.trim().slice(0, 40);
+      }
+      if (state.explorer.school && state.explorer.country === 'INT') {
+        state.explorer.country = resolveSchoolCountry(state.explorer.school, state.portalData?.schools || []);
+      }
+      persistExplorerSession();
       syncSceneData();
     }
     if (user && isCoordinatorUser(user) && state.view === 'notes' && !state.adminResponses) {
       loadAdminResponses();
     }
     renderChrome();
+    if (state.showEntry) renderEntryOverlay();
     if (state.view === 'notes') renderDrawer();
   });
 
@@ -2350,6 +2833,8 @@ window.addEventListener('keydown', (e) => {
   if (state.rankPopOpen) { state.rankPopOpen = false; renderRankPop(); renderChrome(); return; }
   if (state.modal || (state.view !== 'tree' && document.querySelector('#drawer-root .drawer'))) {
     state.modal = null;
+    state.rankConfirmOpen = false;
+    state.rankDraft = null;
     state.view = 'tree';
     renderDrawer();
     renderChrome();

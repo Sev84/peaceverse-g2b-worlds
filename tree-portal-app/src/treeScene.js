@@ -3,6 +3,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pickText } from './i18n.js';
 import { createWorldExpansion, groundHeight } from './worldExpansion.js';
+import { createEcoCityAtmosphere, createGoldenSkyTexture } from './ecoCityAtmosphere.js';
+import { STATIONS } from './guide.js';
+import {
+  isClearOfGuidedRoute,
+  getObstructingCourtyardTreeCenters,
+  computeFlyArcControlPoint
+} from './routeClearance.js';
 
 const PILLAR_COLORS = {
   peace_education: '#ffd36e',
@@ -151,7 +158,7 @@ export function createTreeScene(container, callbacks = {}) {
   renderer.setSize(initW, initH);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.16;
   renderer.shadowMap.enabled = !isSoftwareGpu;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -163,7 +170,7 @@ export function createTreeScene(container, callbacks = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#203542');
-  scene.fog = new THREE.FogExp2('#b9b4b8', 0.0115);
+  scene.fog = new THREE.FogExp2('#c2b8a8', 0.0068);
 
   const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.1, 260);
   camera.position.set(0.8, 4.9, 17.8);
@@ -241,31 +248,40 @@ export function createTreeScene(container, callbacks = {}) {
 
   function normalizeModel(obj, targetSize, alignBottom = true, castShadow = true) {
     const wrapper = new THREE.Group();
-    obj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(obj);
+    const inner = new THREE.Group();
+    inner.add(obj);
+    wrapper.add(inner);
+    wrapper.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(inner);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
     const scale = targetSize / maxDim;
-    obj.scale.setScalar(scale);
-    obj.position.set(
+    inner.scale.setScalar(scale);
+    inner.position.set(
       -center.x * scale,
       alignBottom ? -box.min.y * scale : -center.y * scale,
       -center.z * scale
     );
-    wrapper.add(obj);
     enableShadowsAndAniso(wrapper, castShadow, true);
     return wrapper;
   }
 
-  // Fallback sky dome visible briefly until HDRI loads
-  const fallbackSkyTex = texLoader.load('/media/covers/mystical-sky-360.jpg');
-  fallbackSkyTex.colorSpace = THREE.SRGBColorSpace;
-  const fallbackSkyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(95, 40, 24),
-    new THREE.MeshBasicMaterial({ map: fallbackSkyTex, side: THREE.BackSide, fog: false, color: '#9fb8c7' })
-  );
-  scene.add(fallbackSkyDome);
+  // Procedural Golden-Hour Sunset Sky & Safe PMREM Reflections (Mission 6 / Oct inspired)
+  const goldenSkyTex = createGoldenSkyTexture();
+  scene.background = goldenSkyTex;
+  if (!isSoftwareGpu) {
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+      const envRT = pmrem.fromEquirectangular(goldenSkyTex);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.9;
+      pmrem.dispose();
+    } catch {
+      // Direct lighting rig remains active if PMREM is unavailable
+    }
+  }
 
   // Golden-hour Lighting Rig
   scene.add(new THREE.HemisphereLight('#d4ebff', '#45593e', isSoftwareGpu ? 1.35 : 0.95));
@@ -692,6 +708,16 @@ export function createTreeScene(container, callbacks = {}) {
     callbacks
   });
 
+  // Mission 6 / Sep / Oct inspired eco-city skyline, canals, bridges, lanterns & dove trail
+  const ecoCity = createEcoCityAtmosphere({
+    scene,
+    marbleMat,
+    bronzeMat,
+    rippleNormalTex,
+    addGlowSprite,
+    isSoftwareGpu
+  });
+
   // State for dynamic data
   let latestBranches = [];
   let latestFruits = [];
@@ -1052,31 +1078,7 @@ export function createTreeScene(container, callbacks = {}) {
 
   // Parallel Hyper-Realistic Asset Loading (non-blocking & fault-tolerant)
   const loadTasks = [
-    // 1. 360° Golden-Hour ACES-Tonemapped Sunset Sky & Safe PMREM Reflections
-    texLoader.loadAsync('/media/hdri/sunset-sky-360.jpg').then((skyTex) => {
-      if (disposed) {
-        skyTex.dispose();
-        return;
-      }
-      skyTex.colorSpace = THREE.SRGBColorSpace;
-      skyTex.mapping = THREE.EquirectangularReflectionMapping;
-      scene.background = skyTex;
-      scene.remove(fallbackSkyDome);
-      if (!isSoftwareGpu) {
-        try {
-          const pmrem = new THREE.PMREMGenerator(renderer);
-          pmrem.compileEquirectangularShader();
-          const envRT = pmrem.fromEquirectangular(skyTex);
-          scene.environment = envRT.texture;
-          scene.environmentIntensity = 0.85;
-          pmrem.dispose();
-        } catch {
-          // Direct lighting rig remains active if PMREM is unavailable
-        }
-      }
-    }),
-
-    // 2. Hero Sculpted Tree of Life + Reflecting Pool GLB
+    // 1. Hero Sculpted Tree of Life + Reflecting Pool GLB
     gltfLoader.loadAsync('/media/models/tree-of-life.glb').then((gltf) => {
       if (disposed) return;
       const root = gltf.scene;
@@ -1125,9 +1127,68 @@ export function createTreeScene(container, callbacks = {}) {
       scene.add(root);
     }),
 
-    // 3. Surrounding 3D Botanical Garden Trees GLB
+    // 3. Surrounding 3D Botanical Garden Trees GLB (prune trees obstructing guided-route views)
     gltfLoader.loadAsync('/media/models/courtyard-trees.glb').then((gltf) => {
       if (disposed) return;
+      const blockedCenters = getObstructingCourtyardTreeCenters(STATIONS);
+      if (blockedCenters.length) {
+        const pruneGeometryNearCenters = (geo, centers, radius = 5.6) => {
+          const pos = geo?.attributes?.position;
+          if (!pos || !centers.length) return;
+          const isBlocked = (x, z) => {
+            for (let c = 0; c < centers.length; c++) {
+              if (Math.hypot(x - centers[c].x, z - centers[c].z) < radius) return true;
+            }
+            return false;
+          };
+          if (geo.index) {
+            const idx = geo.index.array;
+            const kept = [];
+            for (let i = 0; i + 2 < idx.length; i += 3) {
+              const a = idx[i];
+              const b = idx[i + 1];
+              const c = idx[i + 2];
+              const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+              const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+              if (!isBlocked(cx, cz)) kept.push(a, b, c);
+            }
+            if (kept.length !== idx.length) {
+              geo.setIndex(kept);
+              geo.computeBoundingBox();
+              geo.computeBoundingSphere();
+            }
+          } else {
+            const count = pos.count;
+            const keepVerts = [];
+            for (let i = 0; i + 2 < count; i += 3) {
+              const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+              const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+              if (!isBlocked(cx, cz)) keepVerts.push(i, i + 1, i + 2);
+            }
+            if (keepVerts.length !== count) {
+              Object.keys(geo.attributes).forEach((name) => {
+                const attr = geo.attributes[name];
+                const itemSize = attr.itemSize;
+                const TypedArray = attr.array.constructor;
+                const next = new TypedArray(keepVerts.length * itemSize);
+                for (let k = 0; k < keepVerts.length; k++) {
+                  const srcBase = keepVerts[k] * itemSize;
+                  const dstBase = k * itemSize;
+                  for (let j = 0; j < itemSize; j++) {
+                    next[dstBase + j] = attr.array[srcBase + j];
+                  }
+                }
+                geo.setAttribute(name, new THREE.BufferAttribute(next, itemSize, attr.normalized));
+              });
+              geo.computeBoundingBox();
+              geo.computeBoundingSphere();
+            }
+          }
+        };
+        gltf.scene.traverse((o) => {
+          if (o.isMesh && o.geometry) pruneGeometryNearCenters(o.geometry, blockedCenters, 5.6);
+        });
+      }
       enableShadowsAndAniso(gltf.scene, false, true);
       scene.add(gltf.scene);
     }),
@@ -1161,10 +1222,10 @@ export function createTreeScene(container, callbacks = {}) {
       rawBird.scale.setScalar(sc);
       const pearlMat = new THREE.MeshStandardMaterial({
         color: '#ffffff',
-        roughness: 0.45,
+        roughness: 0.38,
         metalness: 0.0,
-        emissive: '#f5ecd4',
-        emissiveIntensity: 0.85,
+        emissive: '#fff6de',
+        emissiveIntensity: 1.05,
         side: THREE.DoubleSide,
         vertexColors: false
       });
@@ -1180,7 +1241,7 @@ export function createTreeScene(container, callbacks = {}) {
       });
       doveGroup.remove(tempDoveGroup);
       doveGroup.add(rawBird);
-      addGlowSprite(doveGroup, 0, 0.05, 0, '#fff4d6', 1.25, 0.38);
+      addGlowSprite(doveGroup, 0, 0.05, 0, '#fff6de', 1.65, 0.48);
       if (gltf.animations && gltf.animations.length) {
         doveMixer = new THREE.AnimationMixer(rawBird);
         const action = doveMixer.clipAction(gltf.animations[0]);
@@ -1205,37 +1266,43 @@ export function createTreeScene(container, callbacks = {}) {
       if (latestFruits.length) setFruits(latestFruits, Array.from(harvestedSet), latestLang);
     }),
 
-    // 7. Ferns encircling reflecting pool & pavilion edges
+    // 7. Ferns encircling reflecting pool & pavilion edges (clear of guided-route sightlines)
     gltfLoader.loadAsync('/media/models/fern/fern_02_1k.gltf').then((gltf) => {
       if (disposed) return;
       const variants = [
-        ...pickVariants(gltf.scene, 'fern_02_a', 1.05, false),
-        ...pickVariants(gltf.scene, 'fern_02_d', 1.05, false)
+        ...pickVariants(gltf.scene, 'fern_02_a', 0.65, false),
+        ...pickVariants(gltf.scene, 'fern_02_d', 0.65, false)
       ];
       for (let i = 0; i < 12; i++) {
         const isInner = i < 8;
         const a = (i / (isInner ? 8 : 4)) * Math.PI * 2 + (isInner ? 0.25 : 0.62);
         const r = isInner ? 3.85 + (i % 2) * 0.25 : 13.8 + (i % 2) * 0.4;
+        const fx = Math.cos(a) * r;
+        const fz = Math.sin(a) * r;
+        if (!isClearOfGuidedRoute(fx, fz, STATIONS, { spotRadius: 2.8, rayRadius: 2.5 })) continue;
         const fern = variants[i % variants.length].clone(true);
-        fern.position.set(Math.cos(a) * r, isInner ? 0.14 : 0.02, Math.sin(a) * r);
+        fern.position.set(fx, isInner ? 0.14 : 0.02, fz);
         fern.rotation.y = a + Math.PI * 0.4;
         fern.scale.multiplyScalar(0.88 + (i % 3) * 0.16);
         propsGroup.add(fern);
       }
     }),
 
-    // 8. Lush Botanical Shrubs framing outer pavilion promenade
+    // 8. Lush Botanical Shrubs framing outer pavilion promenade (clear of guided-route sightlines)
     gltfLoader.loadAsync('/media/models/shrub/shrub_03_1k.gltf').then((gltf) => {
       if (disposed) return;
       const variants = [
-        ...pickVariants(gltf.scene, 'shrub_03_c', 1.75, false),
-        ...pickVariants(gltf.scene, 'shrub_03_d', 1.75, false)
+        ...pickVariants(gltf.scene, 'shrub_03_c', 1.15, false),
+        ...pickVariants(gltf.scene, 'shrub_03_d', 1.15, false)
       ];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + 0.22;
         const r = 15.1 + (i % 2) * 0.45;
+        const sx = Math.cos(a) * r;
+        const sz = Math.sin(a) * r;
+        if (!isClearOfGuidedRoute(sx, sz, STATIONS, { spotRadius: 3.6, rayRadius: 3.4 })) continue;
         const sh = variants[i % variants.length].clone(true);
-        sh.position.set(Math.cos(a) * r, 0.0, Math.sin(a) * r);
+        sh.position.set(sx, 0.0, sz);
         sh.rotation.y = a * 2.1;
         propsGroup.add(sh);
       }
@@ -1387,8 +1454,14 @@ export function createTreeScene(container, callbacks = {}) {
     controls.enabled = true;
     const endPos = new THREE.Vector3(...pos);
     const dist = camera.position.distanceTo(endPos);
+    const ctrl = computeFlyArcControlPoint(
+      [camera.position.x, camera.position.y, camera.position.z],
+      pos,
+      4.6
+    );
     flyAnim = {
       startPos: camera.position.clone(),
+      midPos: ctrl ? new THREE.Vector3(...ctrl) : null,
       endPos,
       startTarget: controls.target.clone(),
       endTarget: new THREE.Vector3(...target),
@@ -1731,6 +1804,7 @@ export function createTreeScene(container, callbacks = {}) {
     if (xrActive) {
       // In VR the headset drives the camera; only animate the world
       world.update(t, dt, renderer.xr.getCamera());
+      ecoCity.update(t, dt, doveGroup.position);
       renderer.render(scene, camera);
       return;
     }
@@ -1742,7 +1816,16 @@ export function createTreeScene(container, callbacks = {}) {
     } else if (flyAnim) {
       flyAnim.t = Math.min(1, flyAnim.t + dt / (flyAnim.dur || 0.7));
       const ease = flyAnim.t < 0.5 ? 4 * flyAnim.t ** 3 : 1 - Math.pow(-2 * flyAnim.t + 2, 3) / 2;
-      camera.position.lerpVectors(flyAnim.startPos, flyAnim.endPos, ease);
+      if (flyAnim.midPos) {
+        const inv = 1 - ease;
+        camera.position.set(
+          inv * inv * flyAnim.startPos.x + 2 * inv * ease * flyAnim.midPos.x + ease * ease * flyAnim.endPos.x,
+          inv * inv * flyAnim.startPos.y + 2 * inv * ease * flyAnim.midPos.y + ease * ease * flyAnim.endPos.y,
+          inv * inv * flyAnim.startPos.z + 2 * inv * ease * flyAnim.midPos.z + ease * ease * flyAnim.endPos.z
+        );
+      } else {
+        camera.position.lerpVectors(flyAnim.startPos, flyAnim.endPos, ease);
+      }
       controls.target.lerpVectors(flyAnim.startTarget, flyAnim.endTarget, ease);
       if (flyAnim.t >= 1) {
         flyAnim = null;
@@ -1756,6 +1839,7 @@ export function createTreeScene(container, callbacks = {}) {
     }
 
     world.update(t, dt, camera);
+    ecoCity.update(t, dt, doveGroup.position);
     controls.update();
     renderer.render(scene, camera);
     scheduleNext();
@@ -1901,6 +1985,8 @@ export function createTreeScene(container, callbacks = {}) {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
       world.dispose();
+      ecoCity.dispose();
+      goldenSkyTex.dispose();
       controls.dispose();
       renderer.dispose();
     }
