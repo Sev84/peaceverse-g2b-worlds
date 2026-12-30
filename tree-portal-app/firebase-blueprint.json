@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "TreeBranch": {
+      "title": "Tree Branch",
+      "description": "Monthly PEACEVERSE branch station along the Interactive 3D Tree of Life",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40 },
+        "order": { "type": "number" },
+        "monthKey": { "type": "string", "maxLength": 20 },
+        "title": { "type": "object" },
+        "subtitle": { "type": "object" },
+        "summary": { "type": "object" },
+        "doveClue": { "type": "object" },
+        "pillar": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 20 },
+        "padletUrl": { "type": "string", "maxLength": 400 },
+        "twinspaceUrl": { "type": "string", "maxLength": 400 },
+        "audioSrc": { "type": "string", "maxLength": 200 },
+        "audioTranscript": { "type": "string", "maxLength": 2000 },
+        "color": { "type": "string", "maxLength": 16 },
+        "coverImage": { "type": "string", "maxLength": 200 },
+        "position": { "type": "object" }
+      },
+      "required": ["id", "order", "title", "subtitle", "padletUrl", "position"]
+    },
+    "PeaceFruit": {
+      "title": "Peace Fruit",
+      "description": "Interactive luminous fruit on the 3D Tree awarding points when solved",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40 },
+        "branchId": { "type": "string", "maxLength": 40 },
+        "fruitType": { "type": "string", "maxLength": 24 },
+        "points": { "type": "number" },
+        "color": { "type": "string", "maxLength": 16 },
+        "title": { "type": "object" },
+        "prompt": { "type": "object" },
+        "options": { "type": "object" },
+        "correctIndex": { "type": "number" },
+        "explanation": { "type": "object" },
+        "position": { "type": "object" }
+      },
+      "required": ["id", "branchId", "points", "title", "prompt", "correctIndex", "position"]
+    },
+    "PortalProduct": {
+      "title": "Portal Product",
+      "description": "Curated common product, gallery exhibit, or upcoming milestone on the Tree Portal",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "branchId": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 24 },
+        "title": { "type": "object" },
+        "description": { "type": "object" },
+        "evidenceNote": { "type": "object" },
+        "school": { "type": "string", "maxLength": 160 },
+        "credit": { "type": "string", "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 32 },
+        "image": { "type": "string", "maxLength": 400 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "extraUrl": { "type": "string", "maxLength": 500 },
+        "audioSrc": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["id", "branchId", "category", "status", "title", "description", "school", "credit", "date"]
+    },
+    "EBulletin": {
+      "title": "E-Bulletin",
+      "description": "Monthly PEACEVERSE E-Bulletin issue summary and links",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40 },
+        "order": { "type": "number" },
+        "monthLabel": { "type": "object" },
+        "theme": { "type": "object" },
+        "pageCount": { "type": "number" },
+        "editors": { "type": "string", "maxLength": 120 },
+        "highlights": { "type": "object" },
+        "padletUrl": { "type": "string", "maxLength": 500 },
+        "drivePdfUrl": { "type": "string", "maxLength": 500 },
+        "branchId": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "order", "monthLabel", "theme", "pageCount", "editors", "padletUrl", "drivePdfUrl"]
+    },
+    "TeamActivity": {
+      "title": "Team Activity",
+      "description": "International school team and collaborative workline linked to activities-all-teams",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40 },
+        "order": { "type": "number" },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "school": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 100 },
+        "role": { "type": "object" },
+        "focus": { "type": "object" },
+        "twinspaceUrl": { "type": "string", "maxLength": 500 },
+        "padletUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "order", "countryCode", "school", "role", "focus"]
+    },
+    "ReflectionQuestion": {
+      "title": "Reflection Question",
+      "description": "Child-safe educational prompt for anonymous visitor leaves",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 40 },
+        "pillar": { "type": "string", "maxLength": 32 },
+        "branchId": { "type": "string", "maxLength": 40 },
+        "question": { "type": "object" },
+        "hint": { "type": "object" }
+      },
+      "required": ["id", "pillar", "branchId", "question"]
+    },
+    "AnonymousResponse": {
+      "title": "Anonymous Response",
+      "description": "Privacy-safe anonymous leaf published onto the shared 3D Tree canopy via server validation",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string", "maxLength": 40 },
+        "pillar": { "type": "string", "maxLength": 32 },
+        "branchId": { "type": "string", "maxLength": 40 },
+        "country": { "type": "string", "maxLength": 8 },
+        "alias": { "type": "string", "maxLength": 28 },
+        "answer": { "type": "string", "maxLength": 360 },
+        "language": { "type": "string", "maxLength": 8 },
+        "status": { "type": "string", "maxLength": 20 },
+        "isStarterExample": { "type": "boolean" },
+        "appreciationCount": { "type": "number" },
+        "position": { "type": "object" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["questionId", "pillar", "branchId", "country", "alias", "answer", "status", "isStarterExample", "appreciationCount", "position"]
+    },
+    "ExplorerProfile": {
+      "title": "Explorer Profile",
+      "description": "Private authenticated explorer passport storing school, progress, fruits harvested, and optional contact email",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "avatarId": { "type": "string", "maxLength": 32 },
+        "school": { "type": "string", "maxLength": 140 },
+        "country": { "type": "string", "maxLength": 8 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "language": { "type": "string", "maxLength": 8 },
+        "score": { "type": "number" },
+        "harvestedFruits": { "type": "array" },
+        "visitedBranches": { "type": "array" },
+        "cluesHeard": { "type": "array" },
+        "leavesPosted": { "type": "number" },
+        "januaryTasks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "avatarId", "school", "country", "contactEmail", "language", "score", "harvestedFruits", "visitedBranches", "cluesHeard", "leavesPosted", "januaryTasks", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "Leaderboard Entry",
+      "description": "Privacy-safe public explorer ranking row (never stores email)",
+      "type": "object",
+      "properties": {
+        "entryKeyHash": { "type": "string", "maxLength": 80 },
+        "alias": { "type": "string", "maxLength": 36 },
+        "avatarId": { "type": "string", "maxLength": 32 },
+        "school": { "type": "string", "maxLength": 140 },
+        "country": { "type": "string", "maxLength": 8 },
+        "score": { "type": "number" },
+        "fruitsCount": { "type": "number" },
+        "branchesCount": { "type": "number" },
+        "badgeLevel": { "type": "string", "maxLength": 32 },
+        "isStarterExample": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["entryKeyHash", "alias", "avatarId", "school", "country", "score", "fruitsCount", "branchesCount", "badgeLevel", "isStarterExample"]
+    },
+    "PersonalReflection": {
+      "title": "Personal Reflection",
+      "description": "Private authenticated learner or teacher note linked to a branch",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 40 },
+        "pillar": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 140 },
+        "note": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branchId", "pillar", "title", "note", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/tree_branches/{branchId}": {
+      "schema": "TreeBranch",
+      "description": "Monthly Tree of Life branches and audio clues (server-managed)"
+    },
+    "/peace_fruits/{fruitId}": {
+      "schema": "PeaceFruit",
+      "description": "12 interactive point-bearing Peace Fruits on the 3D Tree (server-managed)"
+    },
+    "/portal_products/{productId}": {
+      "schema": "PortalProduct",
+      "description": "Curated products and upcoming milestones displayed inside branch windows (server-managed)"
+    },
+    "/ebulletins/{bulletinId}": {
+      "schema": "EBulletin",
+      "description": "Monthly E-Bulletin issues Sep-Dec 2026 (server-managed)"
+    },
+    "/team_activities/{teamId}": {
+      "schema": "TeamActivity",
+      "description": "Partner school teams and activities-all-teams links (server-managed)"
+    },
+    "/reflection_questions/{questionId}": {
+      "schema": "ReflectionQuestion",
+      "description": "Child-safe educational reflection prompts (server-managed)"
+    },
+    "/anonymous_responses/{responseId}": {
+      "schema": "AnonymousResponse",
+      "description": "Anonymous glowing leaves written through server-side PII validation (server-managed)"
+    },
+    "/leaderboard_entries/{entryId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Public privacy-safe explorer and school score rankings (server-managed)"
+    },
+    "/explorer_profiles/{userId}": {
+      "schema": "ExplorerProfile",
+      "description": "Owner-only explorer passport, January scorecard progress, avatar, and optional private contact email"
+    },
+    "/personal_reflections/{reflectionId}": {
+      "schema": "PersonalReflection",
+      "description": "Owner-only study/teacher reflection notes"
+    }
+  }
+}
