@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pickText } from './i18n.js';
+import { createWorldExpansion, groundHeight } from './worldExpansion.js';
 
 const PILLAR_COLORS = {
   peace_education: '#ffd36e',
@@ -162,7 +163,7 @@ export function createTreeScene(container, callbacks = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#203542');
-  scene.fog = new THREE.FogExp2('#b9b4b8', 0.015);
+  scene.fog = new THREE.FogExp2('#b9b4b8', 0.0115);
 
   const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.1, 260);
   camera.position.set(0.8, 4.9, 17.8);
@@ -170,8 +171,8 @@ export function createTreeScene(container, callbacks = {}) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.055;
-  controls.minDistance = 4.0;
-  controls.maxDistance = 30;
+  controls.minDistance = 2.5;
+  controls.maxDistance = 58;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.target.set(0, 3.8, 0);
   controls.update();
@@ -676,6 +677,20 @@ export function createTreeScene(container, callbacks = {}) {
   tempRW.position.x = 0.42;
   tempDoveGroup.add(tempRW);
   doveGroup.add(tempDoveGroup);
+
+  // Wide explorable world: districts, guided route, stations, seeds game, product medallions
+  const world = createWorldExpansion({
+    scene,
+    targets,
+    texLoader,
+    marbleMat,
+    bronzeMat,
+    oakFrameMat,
+    addGlowSprite,
+    isSoftwareGpu,
+    maxAniso,
+    callbacks
+  });
 
   // State for dynamic data
   let latestBranches = [];
@@ -1367,15 +1382,62 @@ export function createTreeScene(container, callbacks = {}) {
   let tourAngle = 0;
   const keys = {};
 
-  function flyTo(pos, target) {
-    mode = 'orbit';
+  function flyTo(pos, target, minDur = 0.7) {
+    if (mode === 'tour') mode = 'orbit';
     controls.enabled = true;
+    const endPos = new THREE.Vector3(...pos);
+    const dist = camera.position.distanceTo(endPos);
     flyAnim = {
       startPos: camera.position.clone(),
-      endPos: new THREE.Vector3(...pos),
+      endPos,
       startTarget: controls.target.clone(),
       endTarget: new THREE.Vector3(...target),
-      t: 0
+      t: 0,
+      dur: Math.min(4.2, Math.max(minDur, dist / 8.5))
+    };
+  }
+
+  // Click-to-walk: glide at eye height to a clicked ground point, looking in travel direction
+  function walkTo(x, z) {
+    let px = x;
+    let pz = z;
+    const r = Math.hypot(px, pz);
+    if (r < 3.9) {
+      const k = 3.9 / Math.max(r, 0.001);
+      px *= k;
+      pz *= k;
+    }
+    if (r > 46) {
+      px *= 46 / r;
+      pz *= 46 / r;
+    }
+    const dir = new THREE.Vector3(px - camera.position.x, 0, pz - camera.position.z);
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, -1);
+    dir.normalize();
+    const gy = groundHeight(px, pz);
+    world.showMoveMarker(x, z);
+    flyTo([px, gy + 2.05, pz], [px + dir.x * 3.2, gy + 1.75, pz + dir.z * 3.2], 0.55);
+  }
+
+  function goToStation(st) {
+    if (!st) return;
+    const [sx, sz] = st.at;
+    const look = st.look || [0, 3, 0];
+    const dir = new THREE.Vector3(look[0] - sx, 0, look[2] - sz);
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, -1);
+    dir.normalize();
+    const back = st.back ?? 2.2;
+    const gy = groundHeight(sx, sz);
+    flyTo([sx - dir.x * back, gy + (st.eye ?? 2.3), sz - dir.z * back], look, 0.8);
+  }
+
+  function projectToScreen(x, y, z) {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    const rect = renderer.domElement.getBoundingClientRect();
+    return {
+      x: rect.left + ((v.x + 1) / 2) * rect.width,
+      y: rect.top + ((1 - v.y) / 2) * rect.height,
+      visible: v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1
     };
   }
 
@@ -1442,6 +1504,8 @@ export function createTreeScene(container, callbacks = {}) {
     }
   });
 
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const groundHitPoint = new THREE.Vector3();
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 7) return;
     const rect = renderer.domElement.getBoundingClientRect();
@@ -1449,7 +1513,23 @@ export function createTreeScene(container, callbacks = {}) {
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObjects(targets, false)[0];
-    if (hit) callbacks.onSelect?.(hit.object.userData);
+    if (hit) {
+      const ud = hit.object.userData;
+      if (ud.kind === 'seed') {
+        const wp = new THREE.Vector3();
+        hit.object.getWorldPosition(wp);
+        walkTo(wp.x, wp.z);
+      }
+      callbacks.onSelect?.(ud);
+      return;
+    }
+    // Click on the ground = walk there (no keyboard needed)
+    if (raycaster.ray.intersectPlane(groundPlane, groundHitPoint)) {
+      if (groundHitPoint.distanceTo(camera.position) < 70) {
+        walkTo(groundHitPoint.x, groundHitPoint.z);
+        callbacks.onWalk?.(groundHitPoint.x, groundHitPoint.z);
+      }
+    }
   });
 
   const onKeyDown = (e) => {
@@ -1483,8 +1563,20 @@ export function createTreeScene(container, callbacks = {}) {
   let frameTimer = null;
   let lastFrameTime = performance.now();
 
+  // Deterministic frame stepping for recording the portal video (?capture=1 only).
+  const captureMode = new URLSearchParams(window.location.search).get('capture') === '1';
+  let captureDt = 1 / 30;
+  let captureT = 0;
+  if (captureMode) {
+    window.__pvStep = (stepDt = 1 / 30) => {
+      captureDt = stepDt;
+      captureT += stepDt;
+      animate();
+    };
+  }
+
   function scheduleNext() {
-    if (disposed) return;
+    if (disposed || captureMode) return;
     const now = performance.now();
     const gap = now - lastFrameTime;
     lastFrameTime = now;
@@ -1505,8 +1597,8 @@ export function createTreeScene(container, callbacks = {}) {
 
   function animate() {
     if (disposed) return;
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const t = clock.getElapsedTime();
+    const dt = captureMode ? captureDt : Math.min(clock.getDelta(), isSoftwareGpu ? 0.3 : 0.05);
+    const t = captureMode ? captureT : clock.getElapsedTime();
 
     // Gentle living water ripple scroll
     rippleNormalTex.offset.x = t * 0.025;
@@ -1578,15 +1670,26 @@ export function createTreeScene(container, callbacks = {}) {
       }
     }
 
+    if (xrActive) {
+      // In VR the headset drives the camera; only animate the world
+      world.update(t, dt, renderer.xr.getCamera());
+      renderer.render(scene, camera);
+      return;
+    }
+
     if (flyAnim) {
-      flyAnim.t = Math.min(1, flyAnim.t + dt * 1.45);
-      const ease = 1 - Math.pow(1 - flyAnim.t, 3);
+      flyAnim.t = Math.min(1, flyAnim.t + dt / (flyAnim.dur || 0.7));
+      const ease = flyAnim.t < 0.5 ? 4 * flyAnim.t ** 3 : 1 - Math.pow(-2 * flyAnim.t + 2, 3) / 2;
       camera.position.lerpVectors(flyAnim.startPos, flyAnim.endPos, ease);
       controls.target.lerpVectors(flyAnim.startTarget, flyAnim.endTarget, ease);
-      if (flyAnim.t >= 1) flyAnim = null;
+      if (flyAnim.t >= 1) {
+        flyAnim = null;
+        callbacks.onArrive?.();
+      }
     } else if (mode === 'tour') {
-      tourAngle += dt * 0.17;
-      camera.position.set(Math.sin(tourAngle) * 14.3, 3.3 + Math.sin(tourAngle * 1.5) * 0.85, Math.cos(tourAngle) * 14.3);
+      tourAngle += dt * 0.12;
+      const tr = 19 + Math.sin(tourAngle * 2) * 4;
+      camera.position.set(Math.sin(tourAngle) * tr, 5.2 + Math.sin(tourAngle * 1.5) * 1.1, Math.cos(tourAngle) * tr);
       camera.lookAt(0, 3.1, 0);
     } else if (mode === 'walk') {
       const f = (keys.forward ? 1 : 0) - (keys.back ? 1 : 0);
@@ -1602,10 +1705,102 @@ export function createTreeScene(container, callbacks = {}) {
       }
     }
 
+    world.update(t, dt, camera);
     controls.update();
     renderer.render(scene, camera);
     scheduleNext();
   }
+
+  // ---------------- WebXR VR mode (headset / Cardboard-class browsers) ----------------
+  let xrActive = false;
+  let xrSession = null;
+  const xrRig = new THREE.Group();
+  const savedCam = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
+  const xrRay = new THREE.Raycaster();
+  const xrTmpMat = new THREE.Matrix4();
+  const xrControllers = [];
+
+  function isVRSupported() {
+    if (!navigator.xr || !window.isSecureContext || isSoftwareGpu) return Promise.resolve(false);
+    return navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+  }
+
+  function onXRSelect(evt) {
+    const ctrl = evt.target;
+    xrTmpMat.identity().extractRotation(ctrl.matrixWorld);
+    xrRay.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+    xrRay.ray.direction.set(0, 0, -1).applyMatrix4(xrTmpMat);
+    const hit = xrRay.intersectObjects(targets, false)[0];
+    if (hit) {
+      callbacks.onSelect?.(hit.object.userData);
+      return;
+    }
+    const p = new THREE.Vector3();
+    if (xrRay.ray.intersectPlane(groundPlane, p) && Math.hypot(p.x, p.z) < 46) {
+      xrRig.position.set(p.x, groundHeight(p.x, p.z), p.z);
+      world.showMoveMarker(p.x, p.z);
+    }
+  }
+
+  async function enterVR() {
+    if (xrActive || !navigator.xr) return false;
+    try {
+      const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+      xrSession = session;
+      renderer.xr.enabled = true;
+      renderer.xr.setReferenceSpaceType('local-floor');
+      await renderer.xr.setSession(session);
+      savedCam.pos.copy(camera.position);
+      savedCam.target.copy(controls.target);
+      xrRig.position.set(camera.position.x, groundHeight(camera.position.x, camera.position.z), camera.position.z);
+      scene.add(xrRig);
+      xrRig.add(camera);
+      camera.position.set(0, 0, 0);
+      controls.enabled = false;
+      for (let i = 0; i < 2; i++) {
+        const c = renderer.xr.getController(i);
+        c.addEventListener('select', onXRSelect);
+        const line = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -8)]),
+          new THREE.LineBasicMaterial({ color: '#ffe08a' })
+        );
+        c.add(line);
+        xrRig.add(c);
+        xrControllers.push(c);
+      }
+      xrActive = true;
+      if (frameTimer !== null) {
+        clearTimeout(frameTimer);
+        frameTimer = null;
+      }
+      renderer.setAnimationLoop(animate);
+      session.addEventListener('end', () => {
+        xrActive = false;
+        renderer.setAnimationLoop(null);
+        xrControllers.forEach((c) => {
+          c.removeEventListener('select', onXRSelect);
+          xrRig.remove(c);
+        });
+        xrControllers.length = 0;
+        xrRig.remove(camera);
+        scene.remove(xrRig);
+        camera.position.copy(savedCam.pos);
+        controls.target.copy(savedCam.target);
+        controls.enabled = true;
+        renderer.xr.enabled = false;
+        xrSession = null;
+        onResize();
+        callbacks.onVRChange?.(false);
+        scheduleNext();
+      });
+      callbacks.onVRChange?.(true);
+      return true;
+    } catch (err) {
+      console.warn('VR session unavailable:', err?.message || err);
+      return false;
+    }
+  }
+
   animate();
 
   return {
@@ -1617,6 +1812,18 @@ export function createTreeScene(container, callbacks = {}) {
     teleportTo,
     setMode,
     setMoveKey,
+    walkTo,
+    goToStation,
+    projectToScreen,
+    setRoute: (stations) => world.setRoute(stations),
+    setStationProgress: (active, completed) => world.setStationProgress(active, completed),
+    setGardenFlowers: (items) => world.setGardenFlowers(items),
+    setBoard: (missions, ideas, lang) => world.setBoard(missions, ideas, lang),
+    setCollectedSeeds: (ids) => world.setCollectedSeeds(ids),
+    setProducts: (list) => world.setProducts(list),
+    isVRSupported,
+    enterVR,
+    exitVR: () => xrSession?.end(),
     dispose: () => {
       disposed = true;
       if (frameTimer !== null) {
@@ -1626,6 +1833,7 @@ export function createTreeScene(container, callbacks = {}) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
+      world.dispose();
       controls.dispose();
       renderer.dispose();
     }
@@ -1679,6 +1887,18 @@ function createFallback25DScene(container, callbacks) {
     },
     setMode: () => {},
     setMoveKey: () => {},
+    walkTo: () => {},
+    goToStation: () => {},
+    projectToScreen: () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2, visible: false }),
+    setRoute: () => {},
+    setStationProgress: () => {},
+    setGardenFlowers: () => {},
+    setBoard: () => {},
+    setCollectedSeeds: () => {},
+    setProducts: () => {},
+    isVRSupported: () => Promise.resolve(false),
+    enterVR: () => Promise.resolve(false),
+    exitVR: () => {},
     dispose: () => {}
   };
 }

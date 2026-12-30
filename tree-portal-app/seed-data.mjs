@@ -1424,3 +1424,108 @@ export const STARTER_LEADERBOARD = [
   }
 ];
 
+
+// Collaborative common-product missions from January 2027 onward.
+// These are PLANNED step-by-step tasks (status: active/upcoming) — not reported outcomes.
+export const COLLAB_MISSIONS = [
+  {
+    id: 'm-jan-2027',
+    branchId: 'jan-2027',
+    startDate: '2027-01-01',
+    status: 'active',
+    color: '#58e8a2',
+    month: { tr: 'Ocak 2027', en: 'January 2027', ro: 'Ianuarie 2027', uk: 'Січень 2027' },
+    product: {
+      tr: 'Kapsayıcı Gelecek Okulu · ilk ortak taslak (karma TR·RO·UA takımlar)',
+      en: 'Inclusive Future School · first common draft (mixed TR·RO·UA teams)',
+      ro: 'Școala Viitorului Incluzivă · prima schiță comună (echipe mixte TR·RO·UA)',
+      uk: 'Інклюзивна школа майбутнього · перший спільний ескіз (змішані команди TR·RO·UA)'
+    },
+    steps: [
+      { tr: 'Karma ülke takımına katıl ve anonim tanışma yaprağı as', en: 'Join a mixed-country team and hang an anonymous icebreaker leaf', ro: 'Intră într-o echipă mixtă și agață o frunză anonimă de cunoaștere', uk: 'Приєднайся до змішаної команди та повісь анонімний листок знайомства' },
+      { tr: 'İşbirliği Panosuna gelecek okulu için 1 fikir notu yapıştır', en: 'Stick 1 future-school idea note on the Collaboration Board', ro: 'Lipește 1 idee pentru școala viitorului pe Panoul de colaborare', uk: 'Прикріпи 1 ідею школи майбутнього на Дошці співпраці' },
+      { tr: 'Takımınla tek bir ortak taslak (çizim/slayt) tasarla', en: 'Co-design one shared draft (drawing/slide) with your team', ro: 'Creați împreună o schiță comună (desen/slide)', uk: 'Разом із командою створіть один спільний ескіз (малюнок/слайд)' },
+      { tr: 'Taslağı Ocak Padlet’ine yükle ve Ocak Puan Kartını indir', en: 'Upload the draft to the January Padlet and download the January Score Card', ro: 'Încarcă schița pe Padlet-ul din ianuarie și descarcă Fișa de punctaj', uk: 'Завантаж ескіз на січневий Padlet і завантаж Картку балів' }
+    ]
+  },
+  {
+    id: 'm-feb-2027',
+    branchId: 'feb-2027',
+    startDate: '2027-02-01',
+    status: 'upcoming',
+    color: '#63d8ff',
+    month: { tr: 'Şubat 2027', en: 'February 2027', ro: 'Februarie 2027', uk: 'Лютий 2027' },
+    product: {
+      tr: 'Gelecek Okulu v2 + çok dilli barış sloganı (21 Şubat Anadil Günü)',
+      en: 'Future School v2 + multilingual peace slogan (21 Feb Mother Language Day)',
+      ro: 'Școala Viitorului v2 + slogan multilingv al păcii (21 feb.)',
+      uk: 'Школа майбутнього v2 + багатомовне гасло миру (21 лютого)'
+    },
+    steps: [
+      { tr: 'Başka bir ülkenin taslağına nazik akran geri bildirimi ver', en: 'Give kind peer feedback on another country’s draft', ro: 'Oferă feedback amabil schiței altei țări', uk: 'Дай доброзичливий відгук на ескіз іншої країни' },
+      { tr: 'Gelen öneriyle takım taslağını geliştir', en: 'Improve your team draft using the feedback', ro: 'Îmbunătățiți schița folosind feedbackul', uk: 'Покращте ескіз команди за відгуками' },
+      { tr: 'TR·RO·UA·EN dört dilde ortak barış sloganı yaz', en: 'Write one shared peace slogan in TR·RO·UA·EN', ro: 'Scrieți un slogan comun în TR·RO·UA·EN', uk: 'Напишіть спільне гасло миру чотирма мовами' },
+      { tr: 'Ürünü Ortak Ürünler sayfasında yayınla', en: 'Publish on the Common Products page', ro: 'Publicați pe pagina Produse comune', uk: 'Опублікуйте на сторінці спільних продуктів' }
+    ]
+  },
+  {
+    id: 'm-mar-2027',
+    branchId: 'mar-2027',
+    startDate: '2027-03-01',
+    status: 'upcoming',
+    color: '#ffb347',
+    month: { tr: 'Mart 2027', en: 'March 2027', ro: 'Martie 2027', uk: 'Березень 2027' },
+    product: {
+      tr: 'Çeşitlilik Bahçesi & Ortak Mozaik',
+      en: 'Diversity Garden & Shared Mosaic',
+      ro: 'Grădina Diversității & Mozaic comun',
+      uk: 'Сад різноманіття та спільна мозаїка'
+    },
+    steps: [
+      { tr: 'Barış Bahçesine dostluk sözünle bir çiçek dik', en: 'Plant a flower with a friendly phrase in the Peace Garden', ro: 'Plantează o floare cu o frază prietenoasă în Grădina Păcii', uk: 'Посади квітку з дружньою фразою в Саду миру' },
+      { tr: 'Okulunun kültürel motifini/kelimesini paylaş', en: 'Share a cultural motif or word from your school', ro: 'Împărtășește un motiv cultural sau un cuvânt', uk: 'Поділися культурним мотивом або словом своєї школи' },
+      { tr: 'Tüm okulların parçalarıyla ortak mozaiği birleştir', en: 'Assemble the shared mosaic from every school’s pieces', ro: 'Asamblați mozaicul comun din piesele tuturor școlilor', uk: 'Зберіть спільну мозаїку з частин усіх шкіл' },
+      { tr: 'Mozaiği ortak ürün olarak sun', en: 'Present the mosaic as a common product', ro: 'Prezentați mozaicul ca produs comun', uk: 'Представте мозаїку як спільний продукт' }
+    ]
+  },
+  {
+    id: 'm-apr-2027',
+    branchId: 'apr-2027',
+    startDate: '2027-04-01',
+    status: 'upcoming',
+    color: '#7ee081',
+    month: { tr: 'Nisan 2027', en: 'April 2027', ro: 'Aprilie 2027', uk: 'Квітень 2027' },
+    product: {
+      tr: 'Dünya Günü Sanal Barış Müzesi',
+      en: 'Earth Day Virtual Peace Museum',
+      ro: 'Muzeul Virtual al Păcii de Ziua Pământului',
+      uk: 'Віртуальний музей миру до Дня Землі'
+    },
+    steps: [
+      { tr: 'Okul Ağaç Laboratuvarından kanıta dayalı bir doğa sergisi seç', en: 'Pick an evidence-based nature exhibit from the School Tree Lab', ro: 'Alege un exponat bazat pe dovezi din Laboratorul Arborelui', uk: 'Обери доказовий природний експонат зі Шкільної лабораторії дерев' },
+      { tr: 'Karma takımla müze odasını birlikte kur', en: 'Build a museum room together with your mixed team', ro: 'Construiți împreună o sală de muzeu', uk: 'Разом створіть музейну залу' },
+      { tr: 'Diğer odaları gez ve akran geri bildirimi bırak', en: 'Visit other rooms and leave peer feedback', ro: 'Vizitați alte săli și lăsați feedback', uk: 'Відвідайте інші зали та залиште відгук' },
+      { tr: 'Müzeyi Ortak Ürünler sayfasına ekle', en: 'Add the museum to the Common Products page', ro: 'Adăugați muzeul pe pagina Produse comune', uk: 'Додайте музей на сторінку спільних продуктів' }
+    ]
+  },
+  {
+    id: 'm-may-jun-2027',
+    branchId: 'may-jun-2027',
+    startDate: '2027-05-01',
+    status: 'upcoming',
+    color: '#ffd166',
+    month: { tr: 'Mayıs–Haziran 2027', en: 'May–June 2027', ro: 'Mai–Iunie 2027', uk: 'Травень–червень 2027' },
+    product: {
+      tr: 'Ortak Barış Manifestosu & Miras Arşivi',
+      en: 'Shared Peace Manifesto & Legacy Archive',
+      ro: 'Manifestul Comun al Păcii & Arhiva Moștenirii',
+      uk: 'Спільний маніфест миру та архів спадщини'
+    },
+    steps: [
+      { tr: 'Yılın sözlerinden bir manifesto maddesi öner', en: 'Propose one manifesto article from the year’s promises', ro: 'Propune un articol de manifest din promisiunile anului', uk: 'Запропонуй статтю маніфесту з обіцянок року' },
+      { tr: 'Maddeleri birlikte oyla ve son metni yaz', en: 'Vote on the articles together and write the final text', ro: 'Votați articolele și scrieți textul final', uk: 'Проголосуйте за статті та напишіть фінальний текст' },
+      { tr: 'Final değerlendirme anketini doldur', en: 'Complete the final evaluation survey', ro: 'Completează chestionarul final de evaluare', uk: 'Заповни фінальне опитування' },
+      { tr: 'Ürünleri erişilebilir kanıt arşivine ekle — ağacın altın meyveleri', en: 'Add products to the accessible evidence archive — the tree’s golden fruits', ro: 'Adăugați produsele în arhivă — fructele de aur ale copacului', uk: 'Додайте продукти до архіву — золоті плоди дерева' }
+    ]
+  }
+];

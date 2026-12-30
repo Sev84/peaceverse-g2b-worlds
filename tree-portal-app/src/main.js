@@ -4,6 +4,9 @@ import { AVATARS, renderAvatarSvg } from './avatars.js';
 import { createTreeScene } from './treeScene.js';
 import { createAmbientAudio } from './audioManager.js';
 import { generateJanuaryScoreCard, generateKindnessPostcard } from './cardCanvas.js';
+import { STATIONS, GUIDE_UI, FLOWER_EMOJI, DECOR_FLOWERS } from './guide.js';
+import { buildMissionSheetCanvas, canvasesToPdfBlob } from './pdfTasks.js';
+import { SEED_SPOTS } from './worldExpansion.js';
 import {
   subscribeAuthAndUserData,
   signInWithGoogle,
@@ -60,13 +63,42 @@ const state = {
   cardIncludeEmail: false,
   cardDataUrl: '',
   postcardDataUrl: '',
-  postcardMessage: ''
+  postcardMessage: '',
+  guide: { active: 0, completed: new Set(), cardOpen: false, traveling: false },
+  seedsCollected: new Set(),
+  missionSteps: {},
+  garden: { flowers: [], ideas: [], loaded: false },
+  gardenTab: 'garden',
+  adminGarden: null,
+  vrSupported: false,
+  vrActive: false,
+  pdfUrl: '',
+  pdfPreview: ''
 };
 
 let treeScene = null;
 let toastTimer = null;
 let activeAudio = null;
 const ambientAudio = createAmbientAudio('/media/ambient.mp3');
+
+function loadLocal(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveLocal(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ }
+}
+state.seedsCollected = new Set(loadLocal('pv-seeds', []).filter((id) => SEED_SPOTS.some((s) => s.id === id)));
+state.missionSteps = loadLocal('pv-mission-steps', {});
+state.guide.completed = new Set(loadLocal('pv-route-done', []).filter((n) => Number.isInteger(n) && n >= 0 && n < STATIONS.length));
+
+function g() {
+  return GUIDE_UI[state.lang] || GUIDE_UI.en;
+}
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -209,6 +241,192 @@ function syncSceneData() {
   treeScene.setResponses(state.portalData.responses || []);
 }
 
+// ---------------- Wide world: route, stations, seeds, garden, board, product fruits ----------------
+function syncWorldData() {
+  if (!treeScene || !state.portalData) return;
+  treeScene.setRoute(STATIONS.map((s, i) => ({ ...s, index: i, label: `${i + 1}. ${pickText(s.title, state.lang)}` })));
+  treeScene.setStationProgress(state.guide.active, Array.from(state.guide.completed));
+  treeScene.setCollectedSeeds(Array.from(state.seedsCollected));
+  treeScene.setProducts((state.portalData.products || []).map((p) => ({
+    id: p.id,
+    status: p.status,
+    image: p.image,
+    label: `🍏 ${pickText(p.title, state.lang)}`
+  })));
+  syncGardenScene();
+}
+
+function syncGardenScene() {
+  if (!treeScene) return;
+  treeScene.setGardenFlowers([...DECOR_FLOWERS, ...state.garden.flowers]);
+  treeScene.setBoard(state.portalData?.missions || [], state.garden.ideas, state.lang);
+}
+
+async function fetchGarden() {
+  try {
+    const res = await fetch('/api/garden');
+    if (!res.ok) return;
+    const data = await res.json();
+    state.garden.flowers = data.flowers || [];
+    state.garden.ideas = data.ideas || [];
+    state.garden.loaded = true;
+    syncGardenScene();
+    if (state.view === 'garden') renderDrawer();
+  } catch {
+    // garden is optional; keep decorative flowers
+  }
+}
+
+function speakText(text) {
+  stopVoice();
+  ambientAudio.unlock();
+  if (!('speechSynthesis' in window) || !text) return;
+  try {
+    const utter = new SpeechSynthesisUtterance(text);
+    const langMap = { tr: 'tr-TR', en: 'en-US', ro: 'ro-RO', uk: 'uk-UA' };
+    utter.lang = langMap[state.lang] || 'en-US';
+    utter.rate = 0.97;
+    const done = () => { ambientAudio.setDucked(false); };
+    utter.onend = done;
+    utter.onerror = done;
+    ambientAudio.setDucked(true);
+    window.speechSynthesis.speak(utter);
+  } catch {
+    ambientAudio.setDucked(false);
+  }
+}
+
+function stationText(st) {
+  return [pickText(st.title, state.lang), ...((st.lines?.[state.lang] || st.lines?.en) || [])].join('. ');
+}
+
+function goStation(index, { speak = false } = {}) {
+  const i = Math.max(0, Math.min(STATIONS.length - 1, index));
+  state.guide.active = i;
+  state.guide.cardOpen = true;
+  state.guide.traveling = true;
+  state.guide.speakOnArrive = speak;
+  if (state.sceneMode === 'tour') state.sceneMode = 'orbit';
+  treeScene?.setStationProgress(i, Array.from(state.guide.completed));
+  treeScene?.goToStation(STATIONS[i]);
+  renderFlashCard();
+  renderChrome();
+}
+
+function onStationArrive() {
+  if (!state.guide.traveling) return;
+  state.guide.traveling = false;
+  const i = state.guide.active;
+  if (!state.guide.completed.has(i)) {
+    state.guide.completed.add(i);
+    saveLocal('pv-route-done', Array.from(state.guide.completed));
+    state.explorer.score += 2;
+    if (state.guide.completed.size === STATIONS.length) {
+      state.explorer.januaryTasks.add('jan-route');
+      showToast('🧭 ' + g().routeProgress + ' 100% · +20 ★');
+      state.explorer.score += 20;
+    }
+    syncProfileIfSignedIn();
+  }
+  treeScene?.setStationProgress(i, Array.from(state.guide.completed));
+  if (state.guide.speakOnArrive) speakText(stationText(STATIONS[i]));
+  renderFlashCard();
+  renderChrome();
+}
+
+function collectSeed(id) {
+  if (!id || state.seedsCollected.has(id)) return;
+  state.seedsCollected.add(id);
+  saveLocal('pv-seeds', Array.from(state.seedsCollected));
+  treeScene?.setCollectedSeeds(Array.from(state.seedsCollected));
+  state.explorer.score += 5;
+  if (state.seedsCollected.size >= SEED_SPOTS.length) {
+    state.explorer.januaryTasks.add('jan-seeds');
+    state.explorer.score += 25;
+    showToast(g().seedAll);
+  } else {
+    showToast(`${g().seedToast} (${state.seedsCollected.size}/${SEED_SPOTS.length})`);
+  }
+  syncProfileIfSignedIn();
+  renderFlashCard();
+}
+
+function openView(view, extra = {}) {
+  state.modal = null;
+  state.view = view;
+  Object.assign(state, extra);
+  renderChrome();
+  renderDrawer();
+}
+
+function runStationAction(action) {
+  if (!action) return;
+  if (action === 'fruit') {
+    const fruits = state.portalData?.fruits || [];
+    const next = fruits.find((f) => !state.explorer.harvestedFruits.has(f.id)) || fruits[0];
+    if (next) { state.view = 'tree'; state.modal = { kind: 'fruit', id: next.id }; renderDrawer(); renderChrome(); }
+  } else if (action === 'garden') openView('garden', { gardenTab: 'garden' });
+  else if (action === 'board') openView('garden', { gardenTab: 'board' });
+  else if (action === 'cinema') openEntryDemoModal();
+  else if (action === 'etwinning') openView('etwinning');
+  else if (action === 'missions') openView('missions');
+  else {
+    if (action === 'ebulletins') state.explorer.januaryTasks.add('jan-padlet');
+    openView(action);
+  }
+}
+
+function renderFlashCard() {
+  const root = document.getElementById('flash-card-root');
+  if (!root) return;
+  const G = g();
+  const seedsTxt = `🌱 ${state.seedsCollected.size}/${SEED_SPOTS.length}`;
+  const routeTxt = `🧭 ${state.guide.completed.size}/${STATIONS.length}`;
+  if (state.showEntry || state.vrActive) { root.innerHTML = ''; return; }
+  if (!state.guide.cardOpen) {
+    root.innerHTML = `
+      <div class="mission-bar" role="status">
+        <button class="mb-btn" id="mb-open" title="${esc(G.routeBtn)}">${routeTxt}</button>
+        <span class="mb-seeds" title="${esc(G.seeds)}">${seedsTxt}</span>
+        <button class="mb-btn gold" id="mb-next">${esc(G.next)}</button>
+      </div>`;
+    root.querySelector('#mb-open').onclick = () => { state.guide.cardOpen = true; renderFlashCard(); };
+    root.querySelector('#mb-next').onclick = () => goStation(state.guide.completed.has(state.guide.active) ? state.guide.active + 1 : state.guide.active, { speak: true });
+    return;
+  }
+  const i = state.guide.active;
+  const st = STATIONS[i];
+  const lines = st.lines?.[state.lang] || st.lines?.en || [];
+  const pct = Math.round((state.guide.completed.size / STATIONS.length) * 100);
+  root.innerHTML = `
+    <section class="flash-card" style="--fc:${esc(st.color)}" aria-live="polite">
+      <header class="fc-head">
+        <span class="fc-step">${esc(G.station)} ${i + 1}/${STATIONS.length}</span>
+        <span class="fc-meta">${routeTxt} · ${seedsTxt}</span>
+        <button class="fc-x" id="fc-close" aria-label="${esc(t().close)}">×</button>
+      </header>
+      <div class="fc-progress"><span style="width:${pct}%"></span></div>
+      <div class="fc-body">
+        <div class="fc-icon">${esc(st.icon)}</div>
+        <div>
+          <h3>${esc(pickText(st.title, state.lang))}${state.guide.traveling ? ' <span class="fc-walking">…</span>' : ''}</h3>
+          <ol>${lines.map((ln) => `<li>${esc(ln)}</li>`).join('')}</ol>
+        </div>
+      </div>
+      <div class="fc-actions">
+        <button class="fc-btn" id="fc-prev" ${i === 0 ? 'disabled' : ''} aria-label="previous">${esc(G.prev)}</button>
+        <button class="fc-btn" id="fc-listen">${esc(G.listen)}</button>
+        ${st.action ? `<button class="fc-btn primary" id="fc-action">${esc(pickText(st.actionLabel, state.lang))}</button>` : ''}
+        <button class="fc-btn gold" id="fc-next" ${i === STATIONS.length - 1 ? 'disabled' : ''}>${esc(G.next)}</button>
+      </div>
+    </section>`;
+  root.querySelector('#fc-close').onclick = () => { state.guide.cardOpen = false; stopVoice(); renderFlashCard(); };
+  root.querySelector('#fc-prev').onclick = () => goStation(i - 1, { speak: true });
+  root.querySelector('#fc-next').onclick = () => goStation(i + 1, { speak: true });
+  root.querySelector('#fc-listen').onclick = () => speakText(stationText(st));
+  root.querySelector('#fc-action')?.addEventListener('click', () => runStationAction(st.action));
+}
+
 function markBranchVisited(branchId) {
   state.activeBranchId = branchId;
   if (!state.explorer.visitedBranches.has(branchId)) {
@@ -220,6 +438,24 @@ function markBranchVisited(branchId) {
 
 function handleSceneSelect(target) {
   if (!target) return;
+  if (target.kind === 'station') {
+    goStation(Number(target.index) || 0, { speak: true });
+    return;
+  }
+  if (target.kind === 'seed') {
+    state.guide.traveling = false;
+    collectSeed(target.id);
+    return;
+  }
+  if (target.kind === 'product') {
+    state.view = 'tree';
+    state.modal = { kind: 'product', id: target.id };
+    renderDrawer();
+    return;
+  }
+  if (target.kind === 'garden') { openView('garden', { gardenTab: 'garden' }); return; }
+  if (target.kind === 'board') { openView('garden', { gardenTab: 'board' }); return; }
+  if (target.kind === 'cinema') { openEntryDemoModal(); return; }
   if (target.kind === 'dove') {
     speakDoveClue(state.activeBranchId);
   } else if (target.kind === 'etwinning-gate') {
@@ -348,11 +584,15 @@ function triggerPosterZoomEnter(savePassport = true, startMode = null) {
     if (startMode === 'tour') {
       state.sceneMode = 'tour';
       treeScene?.setMode('tour');
+      state.guide.cardOpen = false;
     } else {
-      treeScene?.teleportTo('center-tree');
+      const firstOpen = STATIONS.findIndex((_, i) => !state.guide.completed.has(i));
+      goStation(firstOpen < 0 ? 0 : firstOpen);
+      setTimeout(() => showToast(`👆 ${g().walkHint}`), 900);
     }
-    state.doveBubble = t().doveWelcome;
+    state.doveBubble = '';
     renderChrome();
+    renderFlashCard();
   }, 680);
 }
 
@@ -369,6 +609,7 @@ function buildShell() {
       <button data-mv="left">←</button><button data-mv="back">↓</button><button data-mv="right">→</button>
     </div>
     <div class="dove-widget" id="dove-widget"></div>
+    <div id="flash-card-root"></div>
     <nav class="hud-bar" id="hud-bar"></nav>
     <div id="drawer-root"></div>
     <div id="entry-root"></div>
@@ -384,6 +625,14 @@ function buildShell() {
 
   treeScene = createTreeScene(document.getElementById('scene-host'), {
     onSelect: handleSceneSelect,
+    onSeedCollect: collectSeed,
+    onArrive: onStationArrive,
+    onWalk: () => { state.guide.traveling = false; renderFlashCard(); },
+    onVRChange: (active) => {
+      state.vrActive = !!active;
+      renderChrome();
+      renderFlashCard();
+    },
     onAssetsReady: () => {
       state.sceneReady = true;
       const el = document.getElementById('scene-loading');
@@ -411,10 +660,10 @@ function renderChrome() {
   const topbar = document.getElementById('topbar');
   if (topbar) {
     const navItems = [
-      ['tree', d.navTree],
+      ['missions', g().navMissions],
       ['ebulletins', d.navBulletins],
       ['teams', d.navTeams],
-      ['studio', d.navStudio],
+      ['garden', g().tabGarden],
       ['wall', d.navWall],
       ['rank', d.navRank],
       ['card', d.navCard],
@@ -468,22 +717,37 @@ function renderChrome() {
       state.lang = e.target.value;
       document.documentElement.lang = state.lang;
       syncSceneData();
+      syncWorldData();
       renderChrome();
       renderDrawer();
+      renderFlashCard();
       if (state.showEntry) renderEntryOverlay();
     };
   }
 
   const hud = document.getElementById('hud-bar');
   if (hud) {
+    const G = g();
     hud.innerHTML = `
-      <button class="hud-btn active" id="hud-center">🌳 ${esc(d.teleportCenter)}</button>
+      <button class="hud-btn route ${state.guide.cardOpen ? 'active' : ''}" id="hud-route">${esc(G.routeBtn)}</button>
+      <button class="hud-btn" id="hud-center">🌳 ${esc(d.teleportCenter)}</button>
       <button class="hud-btn etw" id="hud-etw">🇪🇺 ${esc(d.teleportEtwinning)}</button>
       <button class="hud-btn ${state.sceneMode === 'orbit' ? 'active' : ''}" data-mode="orbit">${esc(d.modeOrbit)}</button>
       <button class="hud-btn ${state.sceneMode === 'walk' ? 'active' : ''}" data-mode="walk">${esc(d.modeWalk)}</button>
       <button class="hud-btn ${state.sceneMode === 'tour' ? 'active' : ''}" data-mode="tour">${esc(d.modeTour)}</button>
+      ${state.vrSupported ? `<button class="hud-btn vr ${state.vrActive ? 'active' : ''}" id="hud-vr">${esc(state.vrActive ? G.vrExit : G.vrBtn)}</button>` : ''}
       <a class="hud-btn world-exit-link" href="${esc(state.portalData?.links?.experienceWorld || 'https://sev84.github.io/peaceverse-g2b-worlds/experience.html')}" target="_blank" rel="noopener noreferrer">↗ ${esc(d.worldLink)}</a>
     `;
+    hud.querySelector('#hud-route').onclick = () => {
+      if (state.guide.cardOpen && !state.guide.traveling) { state.guide.cardOpen = false; renderFlashCard(); renderChrome(); return; }
+      goStation(state.guide.active, { speak: true });
+    };
+    hud.querySelector('#hud-vr')?.addEventListener('click', async () => {
+      if (state.vrActive) { treeScene?.exitVR(); return; }
+      ambientAudio.unlock();
+      const ok = await treeScene?.enterVR();
+      if (!ok) showToast('🥽 VR — ' + d.vrNote);
+    });
     hud.querySelector('#hud-center').onclick = () => {
       state.view = 'tree'; state.modal = null; renderDrawer(); renderChrome();
       treeScene?.teleportTo('center-tree');
@@ -497,6 +761,7 @@ function renderChrome() {
         state.sceneMode = b.dataset.mode;
         treeScene?.setMode(state.sceneMode);
         document.getElementById('walk-pad').hidden = state.sceneMode !== 'walk';
+        document.body.classList.toggle('walk-mode', state.sceneMode === 'walk');
         renderChrome();
       };
     });
@@ -734,6 +999,155 @@ function renderDrawer() {
         </div>
       </div>
     `;
+  } else if (state.modal?.kind === 'product') {
+    const p = (state.portalData.products || []).find((x) => x.id === state.modal.id);
+    if (!p) return;
+    const G = g();
+    const approved = p.status === 'approved';
+    title = pickText(p.title, state.lang);
+    sub = `${G.productTitle} · ${approved ? d.statusApproved : G.productUpcoming}`;
+    body = `
+      ${p.image ? `<img src="${esc(p.image)}" alt="${esc(title)}" class="product-hero" />` : `<div class="product-hero placeholder">🍏</div>`}
+      <span class="badge ${approved ? 'green' : 'blue'}">${esc(approved ? d.statusApproved : G.productUpcoming)}</span>
+      <p style="font-size:14px;line-height:1.55">${esc(pickText(p.description, state.lang))}</p>
+      <p class="small-note"><strong>${esc(p.school)}</strong> · ${esc(p.credit || '')} ${p.date ? `(${esc(p.date)})` : ''}<br/>${esc(pickText(p.evidenceNote, state.lang))}</p>
+      <div class="btn-row">
+        ${p.sourceUrl ? `<a class="btn-primary" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(G.productOpen)}</a>` : ''}
+        ${p.extraUrl ? `<a class="btn-secondary" href="${esc(p.extraUrl)}" target="_blank" rel="noopener noreferrer">Link ↗</a>` : ''}
+        ${p.branchId ? `<button class="btn-secondary" data-open-branch="${esc(p.branchId)}">🌿 ${esc(d.navTree)}</button>` : ''}
+      </div>
+    `;
+  } else if (state.view === 'missions') {
+    const G = g();
+    title = G.missionsTitle;
+    sub = G.missionsSub;
+    const missions = state.portalData.missions || [];
+    const pct = Math.round((state.guide.completed.size / STATIONS.length) * 100);
+    body = `
+      <div class="mission-stats">
+        <div class="stat"><strong>${state.guide.completed.size}/${STATIONS.length}</strong><span>🧭 ${esc(G.routeProgress)}</span></div>
+        <div class="stat"><strong>${state.seedsCollected.size}/${SEED_SPOTS.length}</strong><span>🌱 ${esc(G.seeds)}</span></div>
+        <div class="stat"><strong>${state.explorer.score}</strong><span>★ ${esc(d.scoreLabel)}</span></div>
+      </div>
+      <div class="fc-progress big"><span style="width:${pct}%"></span></div>
+      <ol class="route-list">
+        ${STATIONS.map((st, i) => `
+          <li class="${state.guide.completed.has(i) ? 'done' : ''} ${state.guide.active === i ? 'current' : ''}">
+            <span class="rl-num" style="--fc:${esc(st.color)}">${state.guide.completed.has(i) ? '✓' : i + 1}</span>
+            <span class="rl-title">${esc(st.icon)} ${esc(pickText(st.title, state.lang))}</span>
+            <button class="btn-secondary sm" data-go-station="${i}">${esc(G.go)} ▶</button>
+          </li>`).join('')}
+      </ol>
+      <h3 class="section-h">🤝 ${esc(G.collabTitle)}</h3>
+      <p class="small-note" style="margin-top:0">${esc(G.stepsHint)}</p>
+      <div class="mission-cards">
+        ${missions.map((m) => {
+          const steps = m.steps || [];
+          const doneArr = state.missionSteps[m.id] || [];
+          const doneCount = steps.filter((_, si) => doneArr[si]).length;
+          return `
+          <article class="mission-card ${m.status === 'active' ? 'active' : ''}" style="--mc:${esc(m.color || '#f0cf7b')}">
+            <header>
+              <span class="badge ${m.status === 'active' ? 'green' : 'blue'}">${esc(m.status === 'active' ? G.active : G.upcoming)} · ${esc(pickText(m.month, state.lang))}</span>
+              <span class="small-note" style="margin:0">${doneCount}/${steps.length}</span>
+            </header>
+            <h4>${esc(pickText(m.product, state.lang))}</h4>
+            <ul>
+              ${steps.map((s, si) => `<li><label><input type="checkbox" data-mstep="${esc(m.id)}:${si}" ${doneArr[si] ? 'checked' : ''} /> <span>${esc(pickText(s, state.lang))}</span></label></li>`).join('')}
+            </ul>
+          </article>`;
+        }).join('')}
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn-primary" id="pdf-open">${esc(G.pdfBtn)}</button>
+        <button class="btn-secondary" id="missions-board">${esc(G.tabBoard)}</button>
+        <button class="btn-secondary" id="missions-card">${esc(d.navCard)}</button>
+      </div>
+    `;
+  } else if (state.view === 'pdf') {
+    const G = g();
+    title = G.pdfTitle;
+    sub = `${state.explorer.displayName || 'Peace Explorer'} · ${state.explorer.school}`;
+    body = state.pdfUrl ? `
+      <div class="btn-row" style="margin:0 0 10px">
+        <a class="btn-primary" href="${esc(state.pdfUrl)}" download="PEACEVERSE-Mission-Sheet.pdf">${esc(G.pdfDownload)}</a>
+        <a class="btn-secondary" href="${esc(state.pdfUrl)}" target="_blank" rel="noopener">PDF ↗</a>
+        <button class="btn-secondary" id="pdf-back">◀ ${esc(G.missionsTitle)}</button>
+      </div>
+      <object class="pdf-frame" data="${esc(state.pdfUrl)}" type="application/pdf" aria-label="${esc(G.pdfTitle)}">
+        ${state.pdfPreview ? `<img class="canvas-preview" src="${state.pdfPreview}" alt="${esc(G.pdfTitle)}" />` : ''}
+      </object>
+      <p class="small-note">${esc(G.pdfNote)}</p>
+    ` : `<div class="card"><p>${esc(d.loading)}</p></div>`;
+  } else if (state.view === 'garden') {
+    const G = g();
+    title = G.gardenTitle;
+    sub = G.gardenSub;
+    const missions = state.portalData.missions || [];
+    const tabs = `
+      <div class="tab-row" role="tablist">
+        <button role="tab" class="tab ${state.gardenTab === 'garden' ? 'active' : ''}" data-gtab="garden">${esc(G.tabGarden)}</button>
+        <button role="tab" class="tab ${state.gardenTab === 'board' ? 'active' : ''}" data-gtab="board">${esc(G.tabBoard)}</button>
+      </div>`;
+    if (state.gardenTab === 'garden') {
+      const pending = state.pendingFlower;
+      const flowers = state.garden.flowers.slice(0, 160);
+      body = `${tabs}
+        <p class="small-note" style="margin-top:0">${esc(G.basket)}</p>
+        <div class="flower-palette">
+          ${Object.keys(FLOWER_EMOJI).map((k) => `<button type="button" class="flower-chip ${state.selectedFlower === k ? 'selected' : ''}" data-flower="${k}" title="${esc(G.flowers[k])}"><span>${FLOWER_EMOJI[k]}</span><small>${esc(G.flowers[k])}</small></button>`).join('')}
+        </div>
+        <div class="garden-bed-wrap">
+          <div class="garden-bed" id="garden-bed" aria-label="${esc(G.tabGarden)}">
+            ${DECOR_FLOWERS.map((f) => `<span class="gf decor" style="left:${(f.x * 100).toFixed(1)}%;top:${(f.y * 100).toFixed(1)}%">${FLOWER_EMOJI[f.type]}</span>`).join('')}
+            ${flowers.map((f) => `<span class="gf" style="left:${(f.x * 100).toFixed(1)}%;top:${(f.y * 100).toFixed(1)}%" title="${esc(`${f.message ? `“${f.message}” — ` : ''}${f.alias} · ${f.country}`)}">${FLOWER_EMOJI[f.type] || '🌼'}</span>`).join('')}
+            ${pending ? `<span class="gf pending" style="left:${(pending.x * 100).toFixed(1)}%;top:${(pending.y * 100).toFixed(1)}%">${FLOWER_EMOJI[pending.type]}</span>` : ''}
+            <span class="bed-hint">${esc(G.dropHint)}</span>
+          </div>
+          <div class="garden-side">
+            <div class="stat"><strong>${state.garden.flowers.length}</strong><span>${esc(G.flowersCount)}</span></div>
+            ${pending ? `
+              <form class="card" id="plant-form">
+                <h3>${FLOWER_EMOJI[pending.type]} ${esc(G.flowers[pending.type])}</h3>
+                <label class="field"><span>${esc(G.phrase)}</span><input id="pf-msg" maxlength="80" /></label>
+                <label class="field"><span>${esc(G.alias)}</span><input id="pf-alias" maxlength="28" value="${esc(state.explorer.displayName)}" /></label>
+                <div class="btn-row"><button class="btn-primary" type="submit">${esc(G.plant)}</button><button class="btn-link" type="button" id="pf-cancel">${esc(G.cancel)}</button></div>
+                <p class="small-note">🛡️ ${esc(d.wallSafetyWarn)}</p>
+              </form>` : `
+              <div class="card recent-msgs">
+                ${flowers.filter((f) => f.message).slice(0, 6).map((f) => `<p>${FLOWER_EMOJI[f.type] || '🌼'} “${esc(f.message)}” <small>— ${esc(f.alias)} · ${esc(f.country)}</small></p>`).join('') || `<p>${esc(G.basket)}</p>`}
+              </div>`}
+          </div>
+        </div>
+      `;
+    } else {
+      body = `${tabs}
+        <div class="idea-composer">
+          <div class="idea-note" id="idea-note" title="${esc(G.noteDrag)}">
+            <textarea id="idea-text" maxlength="140" rows="3" placeholder="${esc(G.noteLabel)}"></textarea>
+            <span class="drag-grip">✥ ${esc(G.noteDrag)}</span>
+          </div>
+          <div class="idea-alt">
+            <label class="field"><span>${esc(G.alias)}</span><input id="idea-alias" maxlength="28" value="${esc(state.explorer.displayName)}" /></label>
+            <label class="field"><span>${esc(G.or)}</span>
+              <select id="idea-month">${missions.map((m) => `<option value="${esc(m.id)}">${esc(pickText(m.month, state.lang))}</option>`).join('')}</select>
+            </label>
+            <button class="btn-primary" id="idea-add">📌 ${esc(G.addIdea)}</button>
+          </div>
+        </div>
+        <p class="small-note">🛡️ ${esc(d.wallSafetyWarn)}</p>
+        <div class="board-cols">
+          ${missions.map((m) => `
+            <div class="board-col ${m.status === 'active' ? 'active' : ''}" data-col="${esc(m.id)}" style="--mc:${esc(m.color || '#f0cf7b')}">
+              <header><strong>${esc(pickText(m.month, state.lang))}</strong><small>${esc(pickText(m.product, state.lang))}</small></header>
+              <div class="col-notes">
+                ${state.garden.ideas.filter((n) => n.missionId === m.id).slice(0, 12).map((n, ni) => `<div class="sticky s${ni % 4}"><p>${esc(n.text)}</p><small>${esc(n.alias)} · ${esc(n.country)}</small></div>`).join('')}
+              </div>
+              <span class="col-drop">${esc(G.dropHint)}</span>
+            </div>`).join('')}
+        </div>
+      `;
+    }
   } else if (state.view === 'ebulletins') {
     title = d.bulletinsTitle;
     sub = d.bulletinsSub;
@@ -1037,6 +1451,13 @@ function renderDrawer() {
             </div>
           `).join('') || `<button class="btn-secondary" id="load-mod">${esc(d.modTitle)}</button>`}
         </div>
+        <h3 style="color:var(--gold)">🌷 ${esc(g().gardenTitle)}</h3>
+        <div class="grid-2" id="mod-garden">
+          ${state.adminGarden ? [
+            ...state.adminGarden.flowers.filter((f) => f.message).map((f) => `<div class="card"><span class="badge green">${FLOWER_EMOJI[f.type] || '🌼'} ${esc(f.country)}</span><p>“${esc(f.message)}” — ${esc(f.alias)}</p><button class="btn-link" data-gmod="flower:${esc(f.id)}">${esc(d.modHide)}</button></div>`),
+            ...state.adminGarden.ideas.map((n) => `<div class="card"><span class="badge blue">🗂️ ${esc(n.missionId)} · ${esc(n.country)}</span><p>${esc(n.text)} — ${esc(n.alias)}</p><button class="btn-link" data-gmod="idea:${esc(n.id)}">${esc(d.modHide)}</button></div>`)
+          ].join('') || '<p class="small-note">—</p>' : `<button class="btn-secondary" id="load-gmod">🌷 ${esc(d.modTitle)}</button>`}
+        </div>
       ` : ''}
     `;
   } else {
@@ -1044,9 +1465,11 @@ function renderDrawer() {
     return;
   }
 
+  const winKind = state.modal ? `modal-${state.modal.kind}` : `view-${state.view}`;
+  const wide = ['garden', 'missions', 'pdf', 'wall', 'teams', 'ebulletins', 'install', 'studio', 'card', 'notes', 'rank', 'etwinning', 'demo'].includes(state.view) && !state.modal;
   root.innerHTML = `
     <div class="drawer-backdrop" id="drawer-bg">
-      <div class="drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="drawer ${winKind} ${wide ? 'wide' : ''}" role="dialog" aria-modal="false" aria-label="${esc(title)}">
         <div class="drawer-head">
           <div>
             <h2>${esc(title)}</h2>
@@ -1325,7 +1748,232 @@ function bindDrawerEvents(root, closeAll) {
       await loadAdminResponses();
     };
   });
+  bindExploreEvents(root);
   void closeAll;
+}
+
+function apiErrorMessage(err) {
+  const G = g();
+  if (err === 'pii_blocked') return G.blocked;
+  if (err === 'rate_limited') return t().wallErrRate;
+  return G.saveErr;
+}
+
+async function openMissionPdf() {
+  state.modal = null;
+  state.view = 'pdf';
+  if (state.pdfUrl) { URL.revokeObjectURL(state.pdfUrl); state.pdfUrl = ''; }
+  renderDrawer();
+  try {
+    const canvas = await buildMissionSheetCanvas({
+      lang: state.lang,
+      explorer: {
+        displayName: state.explorer.displayName,
+        school: state.explorer.school,
+        score: state.explorer.score,
+        fruits: state.explorer.harvestedFruits.size
+      },
+      stations: STATIONS,
+      completedStations: state.guide.completed,
+      missions: state.portalData?.missions || [],
+      missionSteps: state.missionSteps,
+      seedsCount: state.seedsCollected.size,
+      seedsTotal: SEED_SPOTS.length
+    });
+    const blob = canvasesToPdfBlob([canvas]);
+    state.pdfUrl = URL.createObjectURL(blob);
+    state.pdfPreview = canvas.toDataURL('image/jpeg', 0.82);
+    state.explorer.januaryTasks.add('jan-pdf');
+  } catch (err) {
+    console.warn('PDF build failed:', err);
+    showToast(g().saveErr);
+  }
+  if (state.view === 'pdf') renderDrawer();
+}
+
+// Pointer-based drag (works with mouse, touch and pen). onDrop receives the element under the pointer.
+function startDrag(e, ghostHtml, onDrop) {
+  e.preventDefault();
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  ghost.innerHTML = ghostHtml;
+  document.body.appendChild(ghost);
+  const move = (ev) => {
+    ghost.style.left = `${ev.clientX}px`;
+    ghost.style.top = `${ev.clientY}px`;
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    document.querySelectorAll('.drop-hover').forEach((n) => n.classList.remove('drop-hover'));
+    under?.closest('#garden-bed, [data-col]')?.classList.add('drop-hover');
+  };
+  const up = (ev) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    ghost.remove();
+    document.querySelectorAll('.drop-hover').forEach((n) => n.classList.remove('drop-hover'));
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    onDrop(under, ev);
+  };
+  move(e);
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
+
+function placeFlowerAt(type, clientX, clientY) {
+  const bed = document.getElementById('garden-bed');
+  if (!bed || !type) return false;
+  const r = bed.getBoundingClientRect();
+  const x = (clientX - r.left) / r.width;
+  const y = (clientY - r.top) / r.height;
+  if (Math.hypot(x - 0.5, y - 0.5) > 0.49) return false;
+  state.pendingFlower = { type, x: Math.min(0.98, Math.max(0.02, x)), y: Math.min(0.98, Math.max(0.02, y)) };
+  state.selectedFlower = type;
+  renderDrawer();
+  document.getElementById('pf-msg')?.focus();
+  return true;
+}
+
+async function postIdea(missionId, text, alias) {
+  const G = g();
+  if (!missionId || String(text || '').trim().length < 4) { showToast(t().wallErrShort); return false; }
+  const res = await fetch('/api/garden/idea', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ missionId, text: text.trim(), alias: alias || state.explorer.displayName, country: state.explorer.country })
+  }).catch(() => null);
+  const data = res ? await res.json().catch(() => ({})) : {};
+  if (!res || !res.ok) { showToast(apiErrorMessage(data.error)); return false; }
+  state.garden.ideas = [data.idea, ...state.garden.ideas];
+  state.explorer.score += 10;
+  state.explorer.januaryTasks.add('jan-idea');
+  syncProfileIfSignedIn();
+  syncGardenScene();
+  showToast(`${G.ideaAdded} +10 ★`);
+  renderDrawer();
+  renderChrome();
+  return true;
+}
+
+function bindExploreEvents(root) {
+  const G = g();
+  root.querySelectorAll('[data-go-station]').forEach((b) => {
+    b.onclick = () => {
+      state.modal = null; state.view = 'tree';
+      renderDrawer();
+      goStation(Number(b.dataset.goStation), { speak: true });
+    };
+  });
+  root.querySelectorAll('[data-open-branch]').forEach((b) => {
+    b.onclick = () => handleSceneSelect({ kind: 'branch', id: b.dataset.openBranch });
+  });
+  root.querySelectorAll('[data-mstep]').forEach((cb) => {
+    cb.onchange = () => {
+      const [mid, idx] = cb.dataset.mstep.split(':');
+      const arr = state.missionSteps[mid] || [];
+      arr[Number(idx)] = cb.checked;
+      state.missionSteps[mid] = arr;
+      saveLocal('pv-mission-steps', state.missionSteps);
+      if (cb.checked) { state.explorer.score += 3; syncProfileIfSignedIn(); renderChrome(); }
+      renderDrawer();
+    };
+  });
+  root.querySelector('#pdf-open')?.addEventListener('click', openMissionPdf);
+  root.querySelector('#pdf-back')?.addEventListener('click', () => openView('missions'));
+  root.querySelector('#missions-board')?.addEventListener('click', () => openView('garden', { gardenTab: 'board' }));
+  root.querySelector('#missions-card')?.addEventListener('click', () => openView('card'));
+
+  // Garden tabs
+  root.querySelectorAll('[data-gtab]').forEach((b) => {
+    b.onclick = () => { state.gardenTab = b.dataset.gtab; renderDrawer(); };
+  });
+
+  // Flower palette: drag onto the bed, or tap a flower then tap the bed
+  root.querySelectorAll('[data-flower]').forEach((chip) => {
+    chip.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const type = chip.dataset.flower;
+      const sx = e.clientX;
+      const sy = e.clientY;
+      startDrag(e, `<span>${FLOWER_EMOJI[type]}</span>`, (under, ev) => {
+        const moved = Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8;
+        if (under?.closest('#garden-bed') && moved) placeFlowerAt(type, ev.clientX, ev.clientY);
+        else if (!moved) { state.selectedFlower = type; renderDrawer(); }
+      });
+    });
+  });
+  root.querySelector('#garden-bed')?.addEventListener('click', (e) => {
+    if (state.selectedFlower) placeFlowerAt(state.selectedFlower, e.clientX, e.clientY);
+  });
+  root.querySelector('#pf-cancel')?.addEventListener('click', () => { state.pendingFlower = null; renderDrawer(); });
+  root.querySelector('#plant-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p = state.pendingFlower;
+    if (!p) return;
+    const btn = e.target.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    const res = await fetch('/api/garden/flower', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: p.type, x: p.x, y: p.y,
+        message: root.querySelector('#pf-msg').value.trim(),
+        alias: root.querySelector('#pf-alias').value.trim(),
+        country: state.explorer.country
+      })
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok) {
+      if (btn) btn.disabled = false;
+      showToast(apiErrorMessage(data.error));
+      return;
+    }
+    state.garden.flowers = [data.flower, ...state.garden.flowers];
+    state.pendingFlower = null;
+    state.explorer.score += 10;
+    state.explorer.januaryTasks.add('jan-garden');
+    syncProfileIfSignedIn();
+    syncGardenScene();
+    showToast(`${G.planted} +10 ★`);
+    renderDrawer();
+    renderChrome();
+  });
+
+  // Ideas board: drag the sticky note onto a month column, or use the select + Add button
+  const note = root.querySelector('#idea-note');
+  note?.querySelector('.drag-grip')?.addEventListener('pointerdown', (e) => {
+    const text = root.querySelector('#idea-text').value;
+    if (text.trim().length < 4) { root.querySelector('#idea-text').focus(); showToast(G.noteLabel); return; }
+    startDrag(e, `<div class="sticky s0 ghost-note"><p>${esc(text.slice(0, 90))}</p></div>`, (under) => {
+      const col = under?.closest('[data-col]');
+      if (col) postIdea(col.dataset.col, text, root.querySelector('#idea-alias')?.value.trim());
+    });
+  });
+  root.querySelector('#idea-add')?.addEventListener('click', () => {
+    postIdea(root.querySelector('#idea-month').value, root.querySelector('#idea-text').value, root.querySelector('#idea-alias')?.value.trim());
+  });
+
+  // Coordinator garden moderation
+  root.querySelector('#load-gmod')?.addEventListener('click', loadAdminGarden);
+  root.querySelectorAll('[data-gmod]').forEach((b) => {
+    b.onclick = async () => {
+      const [kind, id] = b.dataset.gmod.split(':');
+      const token = await state.user.getIdToken();
+      await fetch(`/api/admin/garden/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      await loadAdminGarden();
+      fetchGarden();
+    };
+  });
+}
+
+async function loadAdminGarden() {
+  if (!state.user) return;
+  const token = await state.user.getIdToken();
+  const res = await fetch('/api/admin/garden', { headers: { Authorization: `Bearer ${token}` } });
+  if (res.ok) {
+    state.adminGarden = await res.json();
+    renderDrawer();
+  }
 }
 
 async function loadAdminResponses() {
@@ -1375,6 +2023,7 @@ async function sendLight(id) {
 
 async function boot() {
   document.documentElement.lang = state.lang;
+  state.explorer.score += state.seedsCollected.size * 5 + state.guide.completed.size * 2;
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => null);
   }
@@ -1414,16 +2063,29 @@ async function boot() {
   try {
     await fetchPortalData();
     syncSceneData();
+    syncWorldData();
+    fetchGarden();
     renderEntryOverlay();
     renderChrome();
     if (treeScene?.isFallback) showToast(t().fallbackNote);
   } catch {
     showToast('Portal could not load. Please refresh.');
   }
+  treeScene?.isVRSupported?.().then((ok) => {
+    state.vrSupported = !!ok;
+    if (ok) renderChrome();
+  }).catch(() => null);
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.showEntryDemo) closeEntryDemoModal();
+  if (e.key !== 'Escape') return;
+  if (state.showEntryDemo) { closeEntryDemoModal(); return; }
+  if (state.modal || (state.view !== 'tree' && document.querySelector('#drawer-root .drawer'))) {
+    state.modal = null;
+    state.view = 'tree';
+    renderDrawer();
+    renderChrome();
+  }
 });
 
 boot();

@@ -18,7 +18,8 @@ import {
   STARTER_RESPONSES,
   JANUARY_TASKS,
   AVATAR_IDS,
-  STARTER_LEADERBOARD
+  STARTER_LEADERBOARD,
+  COLLAB_MISSIONS
 } from './seed-data.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -289,6 +290,7 @@ app.get('/api/portal-data', async (_req, res) => {
       avatars: AVATAR_IDS,
       links: PORTAL_LINKS,
       januaryTasks: JANUARY_TASKS,
+      missions: COLLAB_MISSIONS,
       branches: branchesSnap.docs.map(serializeDoc),
       fruits: fruitsSnap.docs.map(serializeDoc),
       products: productsSnap.docs.map(serializeDoc),
@@ -554,6 +556,144 @@ app.post('/api/admin/products', requireCoordinator, async (req, res) => {
   } catch (err) {
     console.error('admin product POST error:', err);
     res.status(500).json({ error: 'admin_product_failed' });
+  }
+});
+
+const FLOWER_TYPES = new Set(['tulip', 'peony', 'sunflower', 'olive', 'lavender', 'daisy']);
+const MISSION_IDS = new Set(COLLAB_MISSIONS.map((m) => m.id));
+const gardenBuckets = new Map();
+const ideaBuckets = new Map();
+
+function isUnsafeText(...texts) {
+  return texts.some((s) => s && (EMAIL_RE.test(s) || PHONE_RE.test(s) || URL_RE.test(s) || BLOCKED_WORDS_RE.test(s)));
+}
+
+function serializeGardenDoc(doc) {
+  const d = doc.data();
+  return {
+    id: doc.id,
+    type: d.type,
+    x: d.x,
+    y: d.y,
+    message: d.message || '',
+    alias: d.alias || 'Anonymous',
+    country: d.country || 'INT',
+    createdAt: d.createdAt?.toDate ? d.createdAt.toDate().toISOString() : ''
+  };
+}
+
+function serializeIdeaDoc(doc) {
+  const d = doc.data();
+  return {
+    id: doc.id,
+    missionId: d.missionId,
+    text: d.text,
+    alias: d.alias || 'Anonymous',
+    country: d.country || 'INT',
+    createdAt: d.createdAt?.toDate ? d.createdAt.toDate().toISOString() : ''
+  };
+}
+
+async function loadGardenState() {
+  const [fSnap, iSnap] = await Promise.all([
+    db.collection('garden_flowers').where('status', '==', 'published').limit(400).get(),
+    db.collection('collab_ideas').where('status', '==', 'published').limit(300).get()
+  ]);
+  const byNewest = (a, b) => String(b.createdAt).localeCompare(String(a.createdAt));
+  return {
+    flowers: fSnap.docs.map(serializeGardenDoc).sort(byNewest).slice(0, 220),
+    ideas: iSnap.docs.map(serializeIdeaDoc).sort(byNewest).slice(0, 150)
+  };
+}
+
+app.get('/api/garden', async (_req, res) => {
+  try {
+    res.json(await loadGardenState());
+  } catch (err) {
+    console.error('garden GET error:', err);
+    res.status(500).json({ error: 'garden_load_failed' });
+  }
+});
+
+app.post('/api/garden/flower', async (req, res) => {
+  try {
+    if (!checkRateLimit(gardenBuckets, req.ip || 'unknown', 10, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'rate_limited' });
+    }
+    const type = sanitizeText(req.body?.type, 16);
+    const x = Number(req.body?.x);
+    const y = Number(req.body?.y);
+    const message = sanitizeText(req.body?.message, 80);
+    const alias = sanitizeText(req.body?.alias, 28);
+    const country = sanitizeText(req.body?.country, 8).toUpperCase();
+    if (!FLOWER_TYPES.has(type) || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+      return res.status(400).json({ error: 'validation_error' });
+    }
+    if (isUnsafeText(message, alias)) return res.status(400).json({ error: 'pii_blocked' });
+    const payload = {
+      type,
+      x: Number(x.toFixed(3)),
+      y: Number(y.toFixed(3)),
+      message,
+      alias: alias || 'Anonymous',
+      country: ALLOWED_COUNTRIES.has(country) ? country : 'INT',
+      status: 'published',
+      createdAt: FieldValue.serverTimestamp()
+    };
+    const ref = await db.collection('garden_flowers').add(payload);
+    res.status(201).json({ flower: { id: ref.id, ...payload, createdAt: new Date().toISOString() } });
+  } catch (err) {
+    console.error('garden POST error:', err);
+    res.status(500).json({ error: 'save_failed' });
+  }
+});
+
+app.post('/api/garden/idea', async (req, res) => {
+  try {
+    if (!checkRateLimit(ideaBuckets, req.ip || 'unknown', 8, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'rate_limited' });
+    }
+    const missionId = sanitizeText(req.body?.missionId, 32);
+    const text = sanitizeText(req.body?.text, 140);
+    const alias = sanitizeText(req.body?.alias, 28);
+    const country = sanitizeText(req.body?.country, 8).toUpperCase();
+    if (!MISSION_IDS.has(missionId) || text.length < 4) return res.status(400).json({ error: 'validation_error' });
+    if (isUnsafeText(text, alias)) return res.status(400).json({ error: 'pii_blocked' });
+    const payload = {
+      missionId,
+      text,
+      alias: alias || 'Anonymous',
+      country: ALLOWED_COUNTRIES.has(country) ? country : 'INT',
+      status: 'published',
+      createdAt: FieldValue.serverTimestamp()
+    };
+    const ref = await db.collection('collab_ideas').add(payload);
+    res.status(201).json({ idea: { id: ref.id, ...payload, createdAt: new Date().toISOString() } });
+  } catch (err) {
+    console.error('idea POST error:', err);
+    res.status(500).json({ error: 'save_failed' });
+  }
+});
+
+app.get('/api/admin/garden', requireCoordinator, async (_req, res) => {
+  try {
+    res.json(await loadGardenState());
+  } catch (err) {
+    console.error('admin garden GET error:', err);
+    res.status(500).json({ error: 'admin_load_failed' });
+  }
+});
+
+app.delete('/api/admin/garden/:kind/:id', requireCoordinator, async (req, res) => {
+  try {
+    const kind = req.params.kind === 'idea' ? 'collab_ideas' : req.params.kind === 'flower' ? 'garden_flowers' : '';
+    const id = sanitizeText(req.params.id, 128);
+    if (!kind || !id || !/^[a-zA-Z0-9_-]+$/.test(id)) return res.status(400).json({ error: 'invalid_id' });
+    await db.collection(kind).doc(id).update({ status: 'hidden' });
+    res.json({ hidden: id });
+  } catch (err) {
+    console.error('admin garden DELETE error:', err);
+    res.status(500).json({ error: 'admin_delete_failed' });
   }
 });
 
