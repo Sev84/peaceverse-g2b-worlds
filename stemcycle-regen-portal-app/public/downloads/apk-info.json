@@ -1,0 +1,10 @@
+{
+  "filename": "STEMCYCLE-REGEN-Portal-V5.apk",
+  "packageId": "org.stemcycle.regenportal",
+  "versionName": "5.2.0",
+  "versionCode": 1,
+  "sizeBytes": 131825,
+  "sha256": "662d7225b6f1722576eb447858bd43c1def3b314fb0206a70314303ee2ae425c",
+  "permissions": ["INTERNET"],
+  "updatedAt": "2026-12-30T13:47:33Z"
+}
