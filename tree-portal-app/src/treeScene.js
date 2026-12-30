@@ -1407,9 +1407,9 @@ export function createTreeScene(container, callbacks = {}) {
       px *= k;
       pz *= k;
     }
-    if (r > 46) {
-      px *= 46 / r;
-      pz *= 46 / r;
+    if (r > 56) {
+      px *= 56 / r;
+      pz *= 56 / r;
     }
     const dir = new THREE.Vector3(px - camera.position.x, 0, pz - camera.position.z);
     if (dir.lengthSq() < 0.01) dir.set(0, 0, -1);
@@ -1478,6 +1478,51 @@ export function createTreeScene(container, callbacks = {}) {
     keys[k] = active;
   }
 
+  const UP_AXIS = new THREE.Vector3(0, 1, 0);
+  function applyMoveTurn(fwd, turn) {
+    if (!fwd && !turn) return;
+    flyAnim = null;
+    if (mode === 'tour') {
+      mode = 'orbit';
+      controls.enabled = true;
+    }
+    if (turn) {
+      const offset = controls.target.clone().sub(camera.position);
+      if (offset.lengthSq() < 0.01) offset.set(0, 0, -5);
+      offset.applyAxisAngle(UP_AXIS, turn);
+      controls.target.copy(camera.position).add(offset);
+    }
+    if (fwd) {
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      dir.y = 0;
+      if (dir.lengthSq() > 1e-6) {
+        dir.normalize();
+        const step = dir.multiplyScalar(fwd);
+        const nextX = camera.position.x + step.x;
+        const nextZ = camera.position.z + step.z;
+        if (Math.hypot(nextX, nextZ) < 54) {
+          camera.position.x = nextX;
+          camera.position.z = nextZ;
+          controls.target.x += step.x;
+          controls.target.z += step.z;
+          const minY = groundHeight(nextX, nextZ) + 1.4;
+          if (camera.position.y < minY) {
+            const dy = minY - camera.position.y;
+            camera.position.y += dy;
+            controls.target.y += dy;
+          }
+        }
+      }
+    }
+    controls.update();
+  }
+  function nudgeMove(dir) {
+    if (dir === 'forward') applyMoveTurn(1.8, 0);
+    else if (dir === 'back') applyMoveTurn(-1.8, 0);
+    else if (dir === 'left') applyMoveTurn(0, 0.28);
+    else if (dir === 'right') applyMoveTurn(0, -0.28);
+  }
+
   // Pointer Raycasting
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -1519,6 +1564,10 @@ export function createTreeScene(container, callbacks = {}) {
         const wp = new THREE.Vector3();
         hit.object.getWorldPosition(wp);
         walkTo(wp.x, wp.z);
+      } else if (ud.kind === 'museum' || ud.kind === 'lounge') {
+        const r = Math.hypot(hit.point.x, hit.point.z) || 1;
+        const k = (ud.kind === 'museum' ? 38 : 48) / r;
+        walkTo(hit.point.x * k, hit.point.z * k);
       }
       callbacks.onSelect?.(ud);
       return;
@@ -1572,6 +1621,15 @@ export function createTreeScene(container, callbacks = {}) {
       captureDt = stepDt;
       captureT += stepDt;
       animate();
+    };
+    window.__pvFlyTo = (pos, target, minDur = 1.4) => { flyTo(pos, target, minDur); };
+    window.__pvSetCamera = (pos, target) => {
+      flyAnim = null;
+      mode = 'orbit';
+      camera.position.set(...pos);
+      controls.target.set(...target);
+      camera.lookAt(...target);
+      controls.update();
     };
   }
 
@@ -1677,7 +1735,11 @@ export function createTreeScene(container, callbacks = {}) {
       return;
     }
 
-    if (flyAnim) {
+    const mvFwd = (keys.forward ? 1 : 0) - (keys.back ? 1 : 0);
+    const mvTurn = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+    if (mvFwd || mvTurn) {
+      applyMoveTurn(mvFwd * dt * 7.5, mvTurn * dt * 1.55);
+    } else if (flyAnim) {
       flyAnim.t = Math.min(1, flyAnim.t + dt / (flyAnim.dur || 0.7));
       const ease = flyAnim.t < 0.5 ? 4 * flyAnim.t ** 3 : 1 - Math.pow(-2 * flyAnim.t + 2, 3) / 2;
       camera.position.lerpVectors(flyAnim.startPos, flyAnim.endPos, ease);
@@ -1691,18 +1753,6 @@ export function createTreeScene(container, callbacks = {}) {
       const tr = 19 + Math.sin(tourAngle * 2) * 4;
       camera.position.set(Math.sin(tourAngle) * tr, 5.2 + Math.sin(tourAngle * 1.5) * 1.1, Math.cos(tourAngle) * tr);
       camera.lookAt(0, 3.1, 0);
-    } else if (mode === 'walk') {
-      const f = (keys.forward ? 1 : 0) - (keys.back ? 1 : 0);
-      const s = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-      if (f || s) {
-        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-        dir.y = 0;
-        dir.normalize();
-        const side = new THREE.Vector3(-dir.z, 0, dir.x);
-        const step = dir.multiplyScalar(f).addScaledVector(side, s).normalize().multiplyScalar(dt * 6.5);
-        camera.position.add(step);
-        controls.target.add(step);
-      }
     }
 
     world.update(t, dt, camera);
@@ -1736,7 +1786,7 @@ export function createTreeScene(container, callbacks = {}) {
       return;
     }
     const p = new THREE.Vector3();
-    if (xrRay.ray.intersectPlane(groundPlane, p) && Math.hypot(p.x, p.z) < 46) {
+    if (xrRay.ray.intersectPlane(groundPlane, p) && Math.hypot(p.x, p.z) < 56) {
       xrRig.position.set(p.x, groundHeight(p.x, p.z), p.z);
       world.showMoveMarker(p.x, p.z);
     }
@@ -1812,6 +1862,7 @@ export function createTreeScene(container, callbacks = {}) {
     teleportTo,
     setMode,
     setMoveKey,
+    nudgeMove,
     walkTo,
     goToStation,
     projectToScreen,
@@ -1821,6 +1872,22 @@ export function createTreeScene(container, callbacks = {}) {
     setBoard: (missions, ideas, lang) => world.setBoard(missions, ideas, lang),
     setCollectedSeeds: (ids) => world.setCollectedSeeds(ids),
     setProducts: (list) => world.setProducts(list),
+    setPeers: (list) => world.setPeers(list),
+    getCameraXZ: () => ({ x: camera.position.x, z: camera.position.z }),
+    captureFrame: (maxW = 640) => {
+      try {
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        const w = Math.min(maxW, src.width);
+        const h = Math.round((src.height / src.width) * w);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(src, 0, 0, w, h);
+        return c.toDataURL('image/jpeg', 0.82);
+      } catch {
+        return '';
+      }
+    },
     isVRSupported,
     enterVR,
     exitVR: () => xrSession?.end(),
@@ -1887,6 +1954,7 @@ function createFallback25DScene(container, callbacks) {
     },
     setMode: () => {},
     setMoveKey: () => {},
+    nudgeMove: () => {},
     walkTo: () => {},
     goToStation: () => {},
     projectToScreen: () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2, visible: false }),
@@ -1896,6 +1964,9 @@ function createFallback25DScene(container, callbacks) {
     setBoard: () => {},
     setCollectedSeeds: () => {},
     setProducts: () => {},
+    setPeers: () => {},
+    getCameraXZ: () => ({ x: 0, z: 0 }),
+    captureFrame: () => '',
     isVRSupported: () => Promise.resolve(false),
     enterVR: () => Promise.resolve(false),
     exitVR: () => {},

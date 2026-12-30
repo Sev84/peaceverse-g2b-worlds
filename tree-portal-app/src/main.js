@@ -7,6 +7,9 @@ import { generateJanuaryScoreCard, generateKindnessPostcard } from './cardCanvas
 import { STATIONS, GUIDE_UI, FLOWER_EMOJI, DECOR_FLOWERS } from './guide.js';
 import { buildMissionSheetCanvas, canvasesToPdfBlob } from './pdfTasks.js';
 import { SEED_SPOTS } from './worldExpansion.js';
+import { createLive } from './live.js';
+import { createPosterMaker } from './posterMaker.js';
+import { LIVE_UI, FLAGS, MANIFESTO_TEXT } from './liveUi.js';
 import {
   subscribeAuthAndUserData,
   signInWithGoogle,
@@ -73,10 +76,20 @@ const state = {
   vrSupported: false,
   vrActive: false,
   pdfUrl: '',
-  pdfPreview: ''
+  pdfPreview: '',
+  isGuest: false,
+  avatarChosen: false,
+  rankPopOpen: false,
+  museumTopic: 'art'
 };
 
 let treeScene = null;
+let live = null;
+let poster = null;
+let entryTimer = null;
+let entryRemaining = 12;
+let entryPaused = false;
+const LU = () => LIVE_UI[state.lang] || LIVE_UI.en;
 let toastTimer = null;
 let activeAudio = null;
 const ambientAudio = createAmbientAudio('/media/ambient.mp3');
@@ -221,11 +234,14 @@ async function syncProfileIfSignedIn() {
 }
 
 async function fetchPortalData() {
-  const [pRes, apkRes] = await Promise.all([
-    fetch('/api/portal-data'),
-    fetch('/api/apk-info').catch(() => null)
-  ]);
-  if (!pRes.ok) throw new Error('portal_load_failed');
+  let pRes = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    pRes = await fetch('/api/portal-data').catch(() => null);
+    if (pRes && pRes.ok) break;
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 500));
+  }
+  const apkRes = await fetch('/api/apk-info').catch(() => null);
+  if (!pRes || !pRes.ok) throw new Error('portal_load_failed');
   state.portalData = await pRes.json();
   if (apkRes && apkRes.ok) {
     state.apkInfo = await apkRes.json();
@@ -388,10 +404,8 @@ function renderFlashCard() {
       <div class="mission-bar" role="status">
         <button class="mb-btn" id="mb-open" title="${esc(G.routeBtn)}">${routeTxt}</button>
         <span class="mb-seeds" title="${esc(G.seeds)}">${seedsTxt}</span>
-        <button class="mb-btn gold" id="mb-next">${esc(G.next)}</button>
       </div>`;
     root.querySelector('#mb-open').onclick = () => { state.guide.cardOpen = true; renderFlashCard(); };
-    root.querySelector('#mb-next').onclick = () => goStation(state.guide.completed.has(state.guide.active) ? state.guide.active + 1 : state.guide.active, { speak: true });
     return;
   }
   const i = state.guide.active;
@@ -414,17 +428,36 @@ function renderFlashCard() {
         </div>
       </div>
       <div class="fc-actions">
-        <button class="fc-btn" id="fc-prev" ${i === 0 ? 'disabled' : ''} aria-label="previous">${esc(G.prev)}</button>
         <button class="fc-btn" id="fc-listen">${esc(G.listen)}</button>
         ${st.action ? `<button class="fc-btn primary" id="fc-action">${esc(pickText(st.actionLabel, state.lang))}</button>` : ''}
-        <button class="fc-btn gold" id="fc-next" ${i === STATIONS.length - 1 ? 'disabled' : ''}>${esc(G.next)}</button>
+        <button class="fc-btn" id="fc-capture" title="${esc(LU().posterCardTitle)}">${esc(LU().capture)}</button>
       </div>
     </section>`;
   root.querySelector('#fc-close').onclick = () => { state.guide.cardOpen = false; stopVoice(); renderFlashCard(); };
-  root.querySelector('#fc-prev').onclick = () => goStation(i - 1, { speak: true });
-  root.querySelector('#fc-next').onclick = () => goStation(i + 1, { speak: true });
+  root.querySelector('#fc-capture').onclick = () => poster?.capture();
   root.querySelector('#fc-listen').onclick = () => speakText(stationText(st));
   root.querySelector('#fc-action')?.addEventListener('click', () => runStationAction(st.action));
+}
+
+function renderStepper() {
+  const root = document.getElementById('route-stepper-root');
+  if (!root) return;
+  if (state.showEntry || state.vrActive) { root.innerHTML = ''; return; }
+  const T = LU();
+  const i = state.guide.active;
+  const st = STATIONS[i];
+  root.innerHTML = `<nav class="route-stepper" aria-label="route">
+    <button class="rs-btn" id="rs-prev" ${i === 0 ? 'disabled' : ''}>${esc(T.back)}</button>
+    <button class="rs-mid" id="rs-mid" title="${esc(g().routeBtn)}">
+      <span class="rs-icon">${esc(st.icon)}</span>
+      <span class="rs-text"><small>${esc(T.step)} ${i + 1}/${STATIONS.length}</small><strong>${esc(pickText(st.title, state.lang))}</strong></span>
+      <span class="rs-dots">${STATIONS.map((_, k) => `<i class="${k === i ? 'on' : state.guide.completed.has(k) ? 'done' : ''}"></i>`).join('')}</span>
+    </button>
+    <button class="rs-btn gold" id="rs-next" ${i >= STATIONS.length - 1 && state.guide.cardOpen ? 'disabled' : ''}>${esc(T.next)}</button>
+  </nav>`;
+  root.querySelector('#rs-prev').onclick = () => goStation(i - 1, { speak: true });
+  root.querySelector('#rs-next').onclick = () => goStation(state.guide.cardOpen ? i + 1 : i, { speak: true });
+  root.querySelector('#rs-mid').onclick = () => { state.guide.cardOpen = !state.guide.cardOpen; renderFlashCard(); renderStepper(); };
 }
 
 function markBranchVisited(branchId) {
@@ -456,6 +489,8 @@ function handleSceneSelect(target) {
   if (target.kind === 'garden') { openView('garden', { gardenTab: 'garden' }); return; }
   if (target.kind === 'board') { openView('garden', { gardenTab: 'board' }); return; }
   if (target.kind === 'cinema') { openEntryDemoModal(); return; }
+  if (target.kind === 'museum') { openView('museum', { museumTopic: target.id === 'door' ? 'art' : target.id }); return; }
+  if (target.kind === 'lounge') { showToast('🤝 ' + LU().teamSoon); return; }
   if (target.kind === 'dove') {
     speakDoveClue(state.activeBranchId);
   } else if (target.kind === 'etwinning-gate') {
@@ -531,7 +566,7 @@ function openEntryDemoModal() {
           <button class="close-btn" id="entry-demo-close" aria-label="${esc(d.close)}">×</button>
         </div>
         <div class="demo-video-wrap">
-          <video id="entry-demo-video" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4"></video>
+          <video id="entry-demo-video" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4?v=52"></video>
         </div>
         ${renderHowStepsHtml(d)}
         <div class="btn-row" style="justify-content:center;margin-top:14px">
@@ -569,6 +604,9 @@ function openEntryDemoModal() {
 function triggerPosterZoomEnter(savePassport = true, startMode = null) {
   closeEntryDemoModal();
   ambientAudio.unlock();
+  stopEntryTimer();
+  state.isGuest = !savePassport;
+  if (!savePassport && !state.explorer.displayName) state.explorer.displayName = '';
   if (savePassport) {
     state.explorer.januaryTasks.add('jan-passport');
     if (state.explorer.score === 0) state.explorer.score += 10;
@@ -586,11 +624,15 @@ function triggerPosterZoomEnter(savePassport = true, startMode = null) {
       treeScene?.setMode('tour');
       state.guide.cardOpen = false;
     } else {
+      state.sceneMode = 'orbit';
+      treeScene?.setMode('orbit');
       const firstOpen = STATIONS.findIndex((_, i) => !state.guide.completed.has(i));
       goStation(firstOpen < 0 ? 0 : firstOpen);
       setTimeout(() => showToast(`👆 ${g().walkHint}`), 900);
     }
+    setTimeout(() => showToast(LU().posterReminder), 6500);
     state.doveBubble = '';
+    live?.beat();
     renderChrome();
     renderFlashCard();
   }, 680);
@@ -602,25 +644,41 @@ function buildShell() {
   app.innerHTML = `
     <div id="scene-host"></div>
     <header class="topbar" id="topbar"></header>
+    <div id="ticker-root"></div>
+    <div id="route-stepper-root"></div>
+    <div id="rank-pop-root"></div>
     <div id="scene-loading" class="scene-loader"><span class="scene-loader-spinner"></span><span id="scene-loading-text">${esc(t().sceneLoading)}</span></div>
     <div id="hover-tip" class="hover-tip" hidden></div>
-    <div id="walk-pad" class="walk-pad" hidden>
-      <div></div><button data-mv="forward">↑</button><div></div>
-      <button data-mv="left">←</button><button data-mv="back">↓</button><button data-mv="right">→</button>
+    <div id="walk-pad" class="walk-pad" hidden aria-label="3D movement">
+      <div></div><button type="button" data-mv="forward" title="Forward / İleri" aria-label="Forward">↑</button><div></div>
+      <button type="button" data-mv="left" title="Turn Left / Sola Dön" aria-label="Turn Left">↶</button>
+      <button type="button" data-mv="back" title="Back / Geri" aria-label="Back">↓</button>
+      <button type="button" data-mv="right" title="Turn Right / Sağa Dön" aria-label="Turn Right">↷</button>
     </div>
     <div class="dove-widget" id="dove-widget"></div>
     <div id="flash-card-root"></div>
     <nav class="hud-bar" id="hud-bar"></nav>
     <div id="drawer-root"></div>
     <div id="entry-root"></div>
+    <div id="live-dock-root"></div>
+    <div id="demo-mini-root"></div>
     <div id="demo-modal-root"></div>
+    <div id="stats-modal-root"></div>
+    <div id="poster-root"></div>
     <div id="toast-root"></div>
   `;
 
   document.querySelectorAll('#walk-pad [data-mv]').forEach((btn) => {
     const dir = btn.dataset.mv;
-    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); treeScene?.setMoveKey(dir, true); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, () => treeScene?.setMoveKey(dir, false)));
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { btn.setPointerCapture?.(e.pointerId); } catch {}
+      treeScene?.nudgeMove?.(dir);
+      treeScene?.setMoveKey(dir, true);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) =>
+      btn.addEventListener(ev, () => treeScene?.setMoveKey(dir, false))
+    );
   });
 
   treeScene = createTreeScene(document.getElementById('scene-host'), {
@@ -651,6 +709,26 @@ function buildShell() {
       tip.hidden = false;
     }
   });
+
+  live = createLive({
+    state,
+    scene: () => treeScene,
+    esc,
+    avatar: renderAvatarSvg,
+    toast: showToast,
+    isCoordinator: () => !!(state.user && isCoordinatorUser(state.user)),
+    idToken: () => state.user?.getIdToken(),
+    onChange: () => { updateOnlinePill(); },
+    onStats: () => { if (state.showEntry) refreshEntryLive(); }
+  });
+  poster = createPosterMaker({
+    state,
+    scene: () => treeScene,
+    esc,
+    toast: showToast,
+    stepLabel: () => pickText(STATIONS[state.guide.active]?.title, state.lang) || 'PEACEVERSE',
+    monthLabel: () => new Date().toLocaleDateString(state.lang, { month: 'long', year: 'numeric' })
+  });
 }
 
 function renderChrome() {
@@ -674,32 +752,57 @@ function renderChrome() {
     const musicCls = ms.playing ? 'active' : ms.waitingForGesture && !ms.muted ? 'waiting' : '';
     const musicLabel = ms.playing ? d.musicOn : ms.waitingForGesture && !ms.muted ? d.musicReady : d.musicOff;
     const musicIcon = ms.playing ? '<span class="music-dot"></span>🎵' : ms.waitingForGesture && !ms.muted ? '🎵' : '🔇';
+    const LT = LU();
+    const prevNavScroll = topbar.querySelector('#nav-pills')?.scrollLeft || 0;
     topbar.innerHTML = `
       <div class="brand">
         <img class="brand-logo" src="/media/project-logo.jpg" alt="PEACEVERSE" />
         <div class="brand-text">
           <strong>${esc(d.brandTitle)}</strong>
-          <small>${esc(d.brandSub)}</small>
+          <small>${esc(LT.motto)}</small>
         </div>
       </div>
-      <div class="nav-pills">
-        ${navItems.map(([id, label]) => `<button class="nav-btn ${state.view === id && !state.modal ? 'active' : ''}" data-nav="${id}">${esc(label)}</button>`).join('')}
+      <div class="nav-wrap">
+        <button class="nav-arrow" id="nav-left" aria-label="scroll left">‹</button>
+        <div class="nav-pills" id="nav-pills">
+          ${navItems.map(([id, label]) => `<button class="nav-btn ${state.view === id && !state.modal ? 'active' : ''}" data-nav="${id}">${esc(label)}</button>`).join('')}
+          <button class="nav-btn ${state.view === 'museum' ? 'active' : ''}" data-nav="museum">🏛️ ${esc(LT.museumDoor)}</button>
+        </div>
+        <button class="nav-arrow" id="nav-right" aria-label="scroll right">›</button>
       </div>
       <div class="top-actions">
+        <button class="online-pill" id="online-pill" title="${esc(LT.people)}"></button>
+        <button class="nav-btn rank-btn ${state.rankPopOpen ? 'active' : ''}" id="rank-pop-btn" aria-expanded="${state.rankPopOpen}">${esc(LT.rankBtn)} ▾</button>
+        <button class="nav-btn" id="poster-btn" title="${esc(LT.posterCardTitle)}">${esc(LT.posterBtn)}</button>
         <button class="score-pill" id="score-pill" title="${esc(d.navCard)}">
           ${renderAvatarSvg(state.explorer.avatarId, 24)}
           <span><strong>${state.explorer.score}</strong> ★ · <strong>${state.explorer.harvestedFruits.size}</strong>/12 🍎</span>
         </button>
         <button class="music-btn ${musicCls}" id="music-btn" title="${esc(musicLabel)}" aria-pressed="${ms.playing ? 'true' : 'false'}">${musicIcon} <span>${esc(musicLabel)}</span></button>
         <button class="nav-btn" id="notes-btn" title="${esc(d.notesTitle)}">${state.user ? '👤' : '🔐'}</button>
-        <select class="lang-select" id="lang-select" aria-label="Language">
-          <option value="en" ${state.lang === 'en' ? 'selected' : ''}>EN</option>
-          <option value="tr" ${state.lang === 'tr' ? 'selected' : ''}>TR</option>
-          <option value="ro" ${state.lang === 'ro' ? 'selected' : ''}>RO</option>
-          <option value="uk" ${state.lang === 'uk' ? 'selected' : ''}>UK</option>
-        </select>
+      </div>
+      <div class="lang-btns" role="group" aria-label="Language">
+        ${[['en', 'EN'], ['tr', 'TR'], ['ro', 'RO'], ['uk', 'UK']].map(([code, lbl]) => `<button class="lang-btn ${state.lang === code ? 'active' : ''}" data-lang="${code}" aria-pressed="${state.lang === code}">${lbl}</button>`).join('')}
       </div>
     `;
+    const pills = topbar.querySelector('#nav-pills');
+    pills.scrollLeft = prevNavScroll;
+    const syncArrows = () => {
+      topbar.querySelector('#nav-left').classList.toggle('show', pills.scrollLeft > 4);
+      topbar.querySelector('#nav-right').classList.toggle('show', pills.scrollLeft + pills.clientWidth < pills.scrollWidth - 4);
+    };
+    pills.addEventListener('scroll', syncArrows, { passive: true });
+    topbar.querySelector('#nav-left').onclick = () => pills.scrollBy({ left: -220, behavior: 'smooth' });
+    topbar.querySelector('#nav-right').onclick = () => pills.scrollBy({ left: 220, behavior: 'smooth' });
+    requestAnimationFrame(() => {
+      syncArrows();
+      document.documentElement.style.setProperty('--top-h', `${topbar.offsetHeight}px`);
+    });
+    topbar.querySelector('#online-pill').onclick = () => live?.openDock('online');
+    topbar.querySelector('#rank-pop-btn').onclick = () => { state.rankPopOpen = !state.rankPopOpen; renderRankPop(); renderChrome(); };
+    topbar.querySelector('#poster-btn').onclick = () => poster?.open();
+    topbar.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
+    updateOnlinePill();
     topbar.querySelectorAll('[data-nav]').forEach((b) => {
       b.onclick = () => {
         state.modal = null;
@@ -713,16 +816,6 @@ function renderChrome() {
     topbar.querySelector('#score-pill').onclick = () => { state.modal = null; state.view = 'card'; renderChrome(); renderDrawer(); };
     topbar.querySelector('#music-btn').onclick = () => ambientAudio.toggle();
     topbar.querySelector('#notes-btn').onclick = () => { state.modal = null; state.view = 'notes'; renderChrome(); renderDrawer(); };
-    topbar.querySelector('#lang-select').onchange = (e) => {
-      state.lang = e.target.value;
-      document.documentElement.lang = state.lang;
-      syncSceneData();
-      syncWorldData();
-      renderChrome();
-      renderDrawer();
-      renderFlashCard();
-      if (state.showEntry) renderEntryOverlay();
-    };
   }
 
   const hud = document.getElementById('hud-bar');
@@ -760,19 +853,96 @@ function renderChrome() {
       b.onclick = () => {
         state.sceneMode = b.dataset.mode;
         treeScene?.setMode(state.sceneMode);
-        document.getElementById('walk-pad').hidden = state.sceneMode !== 'walk';
+        const wp = document.getElementById('walk-pad');
+        if (wp) wp.hidden = Boolean(state.showEntry || state.vrActive);
         document.body.classList.toggle('walk-mode', state.sceneMode === 'walk');
         renderChrome();
       };
     });
   }
 
+  const wp = document.getElementById('walk-pad');
+  if (wp) wp.hidden = Boolean(state.showEntry || state.vrActive);
   renderDoveWidget();
+  renderStepper();
+  live?.renderDock();
 
   const tr = document.getElementById('toast-root');
   if (tr) {
     tr.innerHTML = state.toast ? `<div class="toast" role="status">${esc(state.toast)}</div>` : '';
   }
+}
+
+function setLang(code) {
+  if (!['en', 'tr', 'ro', 'uk'].includes(code)) return;
+  state.lang = code;
+  document.documentElement.lang = state.lang;
+  syncSceneData();
+  syncWorldData();
+  renderChrome();
+  renderDrawer();
+  renderFlashCard();
+  renderRankPop();
+  live?.refreshLang();
+  if (state.showEntry) renderEntryOverlay();
+  renderDemoMini();
+}
+
+function updateOnlinePill() {
+  const el = document.getElementById('online-pill');
+  if (!el || !live) return;
+  const others = live.online.slice(0, 3);
+  el.innerHTML = `<span class="op-dot"></span><strong>${live.count || 1}</strong> <span class="op-lbl">${esc(LU().online)}</span>
+    <span class="op-stack">${others.map((p) => renderAvatarSvg(p.avatarId, 20)).join('')}</span>${live.unread ? `<span class="lv-badge">${live.unread}</span>` : ''}`;
+  const ec = document.getElementById('entry-online-count');
+  if (ec) ec.textContent = LU().onlineNow(live.count || 1);
+}
+
+function renderRankPop() {
+  const root = document.getElementById('rank-pop-root');
+  if (!root) return;
+  if (!state.rankPopOpen || !state.portalData) { root.innerHTML = ''; return; }
+  const T = LU();
+  root.innerHTML = `<div class="rank-pop" role="dialog" aria-label="${esc(T.rankBtn)}">
+    <div class="rank-pop-head"><strong>${esc(T.rankBtn)}</strong><button class="lv-x" id="rank-pop-close" aria-label="${esc(T.close)}">×</button></div>
+    ${live ? live.rankingHtml(state.portalData, 5) : ''}
+    <div class="btn-row" style="margin-top:8px">
+      <button class="btn-primary" id="rank-pop-full">${esc(T.fullRank)}</button>
+      <button class="btn-secondary" id="rank-pop-stats">${esc(T.visitLog)}</button>
+    </div>
+  </div>`;
+  const close = () => { state.rankPopOpen = false; renderRankPop(); renderChrome(); };
+  root.querySelector('#rank-pop-close').onclick = close;
+  root.querySelector('#rank-pop-full').onclick = () => { close(); openView('rank'); };
+  root.querySelector('#rank-pop-stats').onclick = () => { close(); live?.openStatsModal(); };
+}
+
+function renderDemoMini() {
+  const root = document.getElementById('demo-mini-root');
+  if (!root) return;
+  if (!state.showDemoMini || state.showEntryDemo) { root.innerHTML = ''; return; }
+  const T = LU();
+  const existing = root.querySelector('video');
+  if (existing) { root.querySelector('.dm-title').textContent = T.demoMini; return; }
+  root.innerHTML = `<div class="demo-mini" role="region" aria-label="${esc(T.demoMini)}">
+    <div class="dm-head"><span class="dm-title">${esc(T.demoMini)}</span>
+      <button id="dm-sound" class="dm-btn">${esc(T.unmute)}</button>
+      <button id="dm-big" class="dm-btn" title="Fullscreen">${esc(T.enlarge)}</button>
+      <button id="dm-close" class="dm-btn" aria-label="${esc(T.close)}">×</button></div>
+    <video id="dm-video" muted autoplay playsinline preload="auto" src="/media/peaceverse-demo.mp4?v=52"></video>
+  </div>`;
+  const v = root.querySelector('#dm-video');
+  v.play?.().catch(() => null);
+  const close = () => { state.showDemoMini = false; saveLocal('pv-demo-mini-seen', true); try { v.pause(); } catch { /* */ } root.innerHTML = ''; ambientAudio.setSuspended(false); };
+  v.addEventListener('ended', close);
+  root.querySelector('#dm-close').onclick = close;
+  root.querySelector('#dm-sound').onclick = (e) => {
+    v.muted = !v.muted;
+    e.currentTarget.textContent = v.muted ? LU().unmute : LU().mute;
+    ambientAudio.setSuspended(!v.muted);
+    if (!v.muted) v.play?.().catch(() => null);
+  };
+  root.querySelector('#dm-big').onclick = () => { close(); openEntryDemoModal(); };
 }
 
 function renderDoveWidget() {
@@ -799,97 +969,165 @@ function renderDoveWidget() {
   dw.querySelector('#dove-dismiss')?.addEventListener('click', () => { stopVoice(); state.doveBubble = ''; renderDoveWidget(); });
 }
 
+function stopEntryTimer() {
+  clearInterval(entryTimer);
+  entryTimer = null;
+}
+
+function pauseEntryAuto() {
+  if (entryPaused) return;
+  entryPaused = true;
+  stopEntryTimer();
+  const el = document.getElementById('entry-auto');
+  if (el) { el.classList.add('paused'); el.querySelector('span').textContent = LU().autoPaused; }
+}
+
+function startEntryTimer() {
+  if (new URLSearchParams(window.location.search).get('capture') === '1') return;
+  if (entryPaused || entryTimer) return;
+  entryTimer = setInterval(() => {
+    entryRemaining -= 1;
+    const el = document.getElementById('entry-auto');
+    if (el) {
+      el.querySelector('span').textContent = LU().autoEnter(Math.max(0, entryRemaining));
+      el.querySelector('i').style.width = `${Math.max(0, (entryRemaining / 12) * 100)}%`;
+    }
+    if (entryRemaining <= 0) {
+      stopEntryTimer();
+      if (state.showEntry && !state.zoomingIn) readEntryForm(true);
+    }
+  }, 1000);
+}
+
+function readEntryForm(enter) {
+  const root = document.getElementById('entry-root');
+  const sel = root?.querySelector('#entry-school');
+  if (sel) {
+    state.explorer.school = sel.value;
+    state.explorer.country = sel.options[sel.selectedIndex]?.dataset.country || 'INT';
+  }
+  const nm = root?.querySelector('#entry-name');
+  if (nm) state.explorer.displayName = nm.value.trim();
+  const em = root?.querySelector('#entry-email');
+  if (em) state.explorer.contactEmail = em.value.trim();
+  if (enter) triggerPosterZoomEnter(!!state.explorer.displayName);
+}
+
+function refreshEntryLive() {
+  const box = document.getElementById('entry-live-box');
+  if (!box || !live) return;
+  box.querySelector('.entry-map').innerHTML = live.mapSvg({ compact: true });
+  const st = live.stats || {};
+  const kp = document.getElementById('entry-kpis');
+  if (kp) kp.innerHTML = `<span>👥 <b>${st.total || 0}</b> ${esc(LU().totalVisits)}</span><span>📅 <b>${st.today || 0}</b> ${esc(LU().today)}</span><span>🧭 <b>${st.explorers || 0}</b> ${esc(LU().explorers)}</span>`;
+  updateOnlinePill();
+}
+
 function renderEntryOverlay() {
   const root = document.getElementById('entry-root');
   if (!root) return;
   if (!state.showEntry || !state.portalData) {
     root.innerHTML = '';
+    stopEntryTimer();
     return;
   }
   const d = t();
+  const T = LU();
   const schools = state.portalData.schools || [];
+  const needName = !state.explorer.displayName;
+  const needAvatar = !state.avatarChosen;
   root.innerHTML = `
     <div class="entry-overlay" id="entry-overlay">
       <div class="entry-card">
+        <button class="entry-x" id="entry-x" title="${esc(T.exitEntry)}" aria-label="${esc(T.exitEntry)}">×</button>
         <div class="entry-visual-col">
           <div class="poster-portal" id="poster-zoom-trigger">
-            <img class="poster-img" src="/media/gallery/peace-4125945016.jpg" alt="PEACEVERSE Poster" />
-            <div class="poster-portal-shade">
-              <img class="crest" src="/media/project-logo.jpg" alt="PEACEVERSE Selected Logo" />
-              <p class="eyebrow">${esc(d.enterEyebrow)}</p>
+            <img class="poster-img" src="/media/peaceverse-poster.jpg" alt="PEACEVERSE winning poster" />
+          </div>
+          <div class="entry-brand">
+            <img class="crest" src="/media/project-logo.jpg" alt="PEACEVERSE logo" />
+            <div>
+              <p class="entry-motto">${esc(T.motto)}</p>
               <h1>${esc(d.enterTitle)}</h1>
-              <p class="lead">${esc(d.enterLead)}</p>
-              <button class="btn-primary" id="poster-zoom-btn" type="button">${esc(d.zoomEnterBtn)}</button>
             </div>
           </div>
-          <button type="button" class="demo-preview-card" id="entry-demo-card">
-            <div class="demo-thumb-wrap">
-              <img src="/media/covers/cover-results.jpg" alt="${esc(d.demoTitle)}" />
-              <span class="demo-play-badge" aria-hidden="true">▶</span>
-            </div>
-            <div class="demo-card-copy">
-              <strong>${esc(d.demoBtnLabel)}</strong>
-              <small>${esc(d.demoCardHint)}</small>
-            </div>
-          </button>
+          <button class="btn-primary entry-go" id="poster-zoom-btn" type="button">${esc(d.zoomEnterBtn)}</button>
+          <div class="entry-auto" id="entry-auto"><span>${esc(entryPaused ? T.autoPaused : T.autoEnter(entryRemaining))}</span><b><i style="width:${(entryRemaining / 12) * 100}%"></i></b></div>
         </div>
-        <form class="passport-form" id="passport-form">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-            <span class="badge">${esc(d.brandSub)}</span>
-            <select class="lang-select" id="entry-lang">
-              <option value="en" ${state.lang === 'en' ? 'selected' : ''}>English</option>
-              <option value="tr" ${state.lang === 'tr' ? 'selected' : ''}>Türkçe</option>
-              <option value="ro" ${state.lang === 'ro' ? 'selected' : ''}>Română</option>
-              <option value="uk" ${state.lang === 'uk' ? 'selected' : ''}>Українська</option>
-            </select>
+        <form class="passport-form" id="passport-form" novalidate>
+          <div class="entry-top">
+            <span class="live-chip"><span class="op-dot"></span><span id="entry-online-count">${esc(T.onlineNow(live?.count || 1))}</span></span>
+            <div class="lang-btns">
+              ${[['en', 'EN'], ['tr', 'TR'], ['ro', 'RO'], ['uk', 'UK']].map(([code, lbl]) => `<button type="button" class="lang-btn ${state.lang === code ? 'active' : ''}" data-entry-lang="${code}">${lbl}</button>`).join('')}
+            </div>
           </div>
-          <label class="field">
-            <span>${esc(d.schoolLabel)}</span>
+          <label class="field need-ok">
+            <span>${esc(d.schoolLabel)} <em class="req">* ${esc(T.required)}</em></span>
             <select id="entry-school">
-              ${schools.map((s) => `<option value="${esc(s.name)}" data-country="${esc(s.country)}" ${state.explorer.school === s.name ? 'selected' : ''}>${esc(s.name)} (${esc(s.country)})</option>`).join('')}
+              ${schools.map((s) => `<option value="${esc(s.name)}" data-country="${esc(s.country)}" ${state.explorer.school === s.name ? 'selected' : ''}>${FLAGS[s.country] || ''} ${esc(s.name)}</option>`).join('')}
             </select>
           </label>
-          <label class="field">
-            <span>${esc(d.nameLabel)}</span>
+          <label class="field ${needName ? 'need' : ''}" id="field-name">
+            <span>${esc(d.nameLabel)} <em class="req">* ${esc(T.required)}</em></span>
             <input id="entry-name" maxlength="40" placeholder="${esc(d.namePlaceholder)}" value="${esc(state.explorer.displayName)}" />
           </label>
-          <label class="field">
-            <span>${esc(d.emailLabel)}</span>
-            <input id="entry-email" type="email" maxlength="254" placeholder="${esc(d.emailPlaceholder)}" value="${esc(state.explorer.contactEmail)}" />
-          </label>
-          <div class="field">
-            <span>${esc(d.avatarLabel)}</span>
+          <div class="field ${needAvatar ? 'need' : ''}" id="field-avatar">
+            <span>${esc(d.avatarLabel)} <em class="req">* ${esc(T.required)}</em></span>
             <div class="avatar-grid">
-              ${AVATARS.map((av) => `<button type="button" class="avatar-opt ${state.explorer.avatarId === av.id ? 'selected' : ''}" data-av="${av.id}" title="${esc(pickText(av.label, state.lang))}">${renderAvatarSvg(av.id, 38)}</button>`).join('')}
+              ${AVATARS.map((av) => `<button type="button" class="avatar-opt ${state.avatarChosen && state.explorer.avatarId === av.id ? 'selected' : ''}" data-av="${av.id}" title="${esc(pickText(av.label, state.lang))}">${renderAvatarSvg(av.id, 32)}</button>`).join('')}
             </div>
           </div>
+          <details class="entry-more">
+            <summary>${esc(d.emailLabel)}</summary>
+            <input id="entry-email" type="email" maxlength="254" placeholder="${esc(d.emailPlaceholder)}" value="${esc(state.explorer.contactEmail)}" />
+          </details>
           <div class="btn-row">
             <button type="submit" class="btn-primary">${esc(d.passportOpenBtn)}</button>
-            <button type="button" class="btn-secondary" id="entry-google">${esc(d.googleSignInBtn)}</button>
-            <button type="button" class="btn-link" id="entry-guest">${esc(d.quickGuest)}</button>
+            <button type="button" class="btn-guest" id="entry-guest">${esc(T.guestBtn)}</button>
+            <button type="button" class="btn-link" id="entry-google">${esc(d.googleSignInBtn)}</button>
           </div>
           ${state.authError ? `<div class="notice-box" style="margin-top:8px">${esc(state.authError)} <a href="${esc(getStandaloneUrl())}" target="_blank" rel="noopener noreferrer">${esc(d.openInBrowser)} ↗</a></div>` : ''}
           <p class="small-note">🛡️ ${esc(d.privacyNotice)}</p>
         </form>
-        ${renderHowStepsHtml(d)}
+        <div class="entry-live" id="entry-live-box">
+          <div class="entry-map-col">
+            <h4>${esc(T.mapTitle)}</h4>
+            <div class="entry-map">${live ? live.mapSvg({ compact: true }) : ''}</div>
+            <div class="entry-kpis" id="entry-kpis"></div>
+          </div>
+          <div class="entry-rank-col">
+            <h4>${esc(T.rankBtn)}</h4>
+            ${live ? live.rankingHtml(state.portalData, 4) : ''}
+            <button type="button" class="poster-task-card" id="entry-poster-card">
+              <strong>${esc(T.posterCardTitle)}</strong>
+              <small>${esc(T.posterCardDesc)}</small>
+            </button>
+            <button type="button" class="demo-link" id="entry-demo-card">▶ ${esc(d.demoBtnLabel)}</button>
+          </div>
+        </div>
       </div>
     </div>
   `;
-
-  root.querySelector('#entry-lang').onchange = (e) => { state.lang = e.target.value; renderEntryOverlay(); renderChrome(); };
+  refreshEntryLive();
+  const form = root.querySelector('#passport-form');
+  ['pointerdown', 'keydown', 'focusin'].forEach((ev) => form.addEventListener(ev, pauseEntryAuto));
+  root.querySelectorAll('[data-entry-lang]').forEach((b) => { b.onclick = () => { readEntryForm(false); setLang(b.dataset.entryLang); }; });
   root.querySelectorAll('[data-av]').forEach((b) => {
-    b.onclick = () => { state.explorer.avatarId = b.dataset.av; renderEntryOverlay(); };
+    b.onclick = () => { readEntryForm(false); state.explorer.avatarId = b.dataset.av; state.avatarChosen = true; renderEntryOverlay(); };
   });
-  root.querySelector('#poster-zoom-trigger').onclick = (e) => {
-    if (e.target.closest('button')) return;
-    triggerPosterZoomEnter(true);
-  };
-  root.querySelector('#poster-zoom-btn').onclick = () => triggerPosterZoomEnter(true);
-  root.querySelector('#entry-demo-card')?.addEventListener('click', openEntryDemoModal);
-  root.querySelector('#entry-guest').onclick = () => triggerPosterZoomEnter(false);
+  root.querySelector('#entry-name').addEventListener('input', (e) => {
+    root.querySelector('#field-name').classList.toggle('need', !e.target.value.trim());
+  });
+  root.querySelector('#poster-zoom-trigger').onclick = () => readEntryForm(true);
+  root.querySelector('#poster-zoom-btn').onclick = () => readEntryForm(true);
+  root.querySelector('#entry-x').onclick = () => { readEntryForm(false); triggerPosterZoomEnter(!!state.explorer.displayName); };
+  root.querySelector('#entry-demo-card')?.addEventListener('click', () => { pauseEntryAuto(); openEntryDemoModal(); });
+  root.querySelector('#entry-poster-card').onclick = () => { pauseEntryAuto(); poster?.open(); };
+  root.querySelector('#entry-guest').onclick = () => { readEntryForm(false); triggerPosterZoomEnter(false); };
   root.querySelector('#entry-google').onclick = async () => {
     try {
       state.authError = '';
+      readEntryForm(false);
       await signInWithGoogle();
       triggerPosterZoomEnter(true);
     } catch {
@@ -897,15 +1135,17 @@ function renderEntryOverlay() {
       renderEntryOverlay();
     }
   };
-  root.querySelector('#passport-form').onsubmit = (e) => {
+  form.onsubmit = (e) => {
     e.preventDefault();
-    const sel = root.querySelector('#entry-school');
-    state.explorer.school = sel.value;
-    state.explorer.country = sel.options[sel.selectedIndex]?.dataset.country || 'INT';
-    state.explorer.displayName = root.querySelector('#entry-name').value.trim();
-    state.explorer.contactEmail = root.querySelector('#entry-email').value.trim();
+    readEntryForm(false);
+    if (!state.explorer.displayName) {
+      root.querySelector('#field-name').classList.add('need', 'shake');
+      root.querySelector('#entry-name').focus();
+      return;
+    }
     triggerPosterZoomEnter(true);
   };
+  startEntryTimer();
 }
 
 function renderDrawer() {
@@ -1303,6 +1543,24 @@ function renderDrawer() {
         `).join('')}
       </div>
     `;
+  } else if (state.view === 'museum') {
+    const M = MANIFESTO_TEXT[state.lang] || MANIFESTO_TEXT.en;
+    title = M.title;
+    sub = M.sub;
+    const topics = ['art', 'science', 'architecture', 'language'];
+    const cur = topics.includes(state.museumTopic) ? state.museumTopic : 'art';
+    const [tt, txt, q] = M.topics[cur];
+    body = `
+      <p style="margin-top:0;line-height:1.55">${esc(M.intro)}</p>
+      <div class="btn-row museum-tabs">${topics.map((k) => `<button class="btn-secondary ${k === cur ? 'active' : ''}" data-museum="${k}">${esc(M.topics[k][0])}</button>`).join('')}</div>
+      <figure class="museum-fig"><img src="/media/manifesto/${cur}.jpg" alt="${esc(tt)}" /><figcaption><strong>${esc(tt)}</strong> — ${esc(txt)}</figcaption></figure>
+      <div class="notice-box">💭 ${esc(q)}</div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn-primary" id="museum-idea">${esc(g().tabBoard)}</button>
+        <button class="btn-secondary" id="museum-ask">${esc(LU().qa)}</button>
+        <button class="btn-secondary" id="museum-capture">${esc(LU().capture)}</button>
+      </div>
+      <p class="small-note" style="margin-top:12px">${esc(M.soon)}</p>`;
   } else if (state.view === 'rank') {
     title = d.rankTitle;
     sub = d.rankSub;
@@ -1367,7 +1625,7 @@ function renderDrawer() {
     sub = d.demoSub;
     body = `
       <div class="demo-video-wrap">
-        <video id="demo-video-player" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4"></video>
+        <video id="demo-video-player" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4?v=52"></video>
       </div>
       ${renderHowStepsHtml(d)}
       <div class="btn-row" style="justify-content:center;margin-top:14px">
@@ -1466,7 +1724,7 @@ function renderDrawer() {
   }
 
   const winKind = state.modal ? `modal-${state.modal.kind}` : `view-${state.view}`;
-  const wide = ['garden', 'missions', 'pdf', 'wall', 'teams', 'ebulletins', 'install', 'studio', 'card', 'notes', 'rank', 'etwinning', 'demo'].includes(state.view) && !state.modal;
+  const wide = ['garden', 'missions', 'pdf', 'wall', 'teams', 'ebulletins', 'install', 'studio', 'card', 'notes', 'rank', 'etwinning', 'demo', 'museum'].includes(state.view) && !state.modal;
   root.innerHTML = `
     <div class="drawer-backdrop" id="drawer-bg">
       <div class="drawer ${winKind} ${wide ? 'wide' : ''}" role="dialog" aria-modal="false" aria-label="${esc(title)}">
@@ -1661,6 +1919,10 @@ function bindDrawerEvents(root, closeAll) {
   });
 
   // Leaderboard events
+  root.querySelectorAll('[data-museum]').forEach((b) => b.addEventListener('click', () => { state.museumTopic = b.dataset.museum; renderDrawer(); }));
+  root.querySelector('#museum-idea')?.addEventListener('click', () => openView('garden', { gardenTab: 'board' }));
+  root.querySelector('#museum-ask')?.addEventListener('click', () => live?.openDock('qa'));
+  root.querySelector('#museum-capture')?.addEventListener('click', () => { closeAll(); setTimeout(() => poster?.capture(), 150); });
   root.querySelector('#rank-tab-exp')?.addEventListener('click', () => { state.rankTab = 'explorers'; renderDrawer(); });
   root.querySelector('#rank-tab-sch')?.addEventListener('click', () => { state.rankTab = 'schools'; renderDrawer(); });
   root.querySelector('#rank-publish')?.addEventListener('click', async () => {
@@ -2033,6 +2295,9 @@ async function boot() {
   });
   state.musicState = ambientAudio.getState();
   buildShell();
+  treeScene?.setMode('tour');
+  state.sceneMode = 'tour';
+  state.showDemoMini = !loadLocal('pv-demo-mini-seen', false) && !params.get('capture');
   renderChrome();
   ambientAudio.startAuto();
 
@@ -2065,8 +2330,10 @@ async function boot() {
     syncSceneData();
     syncWorldData();
     fetchGarden();
+    live?.start();
     renderEntryOverlay();
     renderChrome();
+    renderDemoMini();
     if (treeScene?.isFallback) showToast(t().fallbackNote);
   } catch {
     showToast('Portal could not load. Please refresh.');
@@ -2080,6 +2347,7 @@ async function boot() {
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (state.showEntryDemo) { closeEntryDemoModal(); return; }
+  if (state.rankPopOpen) { state.rankPopOpen = false; renderRankPop(); renderChrome(); return; }
   if (state.modal || (state.view !== 'tree' && document.querySelector('#drawer-root .drawer'))) {
     state.modal = null;
     state.view = 'tree';

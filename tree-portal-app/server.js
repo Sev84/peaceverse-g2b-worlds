@@ -265,42 +265,101 @@ app.get('/api/apk-info', (_req, res) => {
   }
 });
 
+let staticCatalogCache = null;
+let portalDataCache = null;
+async function withRetry(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    await new Promise((r) => setTimeout(r, 300));
+    return fn();
+  }
+}
+
 app.get('/api/portal-data', async (_req, res) => {
   try {
-    await ensureSeeded();
-    const [branchesSnap, fruitsSnap, productsSnap, bulletinsSnap, teamsSnap, questionsSnap, responsesSnap, rankSnap] =
-      await Promise.all([
-        db.collection('tree_branches').orderBy('order').get(),
-        db.collection('peace_fruits').get(),
-        db.collection('portal_products').get(),
-        db.collection('ebulletins').orderBy('order').get(),
-        db.collection('team_activities').orderBy('order').get(),
-        db.collection('reflection_questions').get(),
+    if (portalDataCache && Date.now() - portalDataCache.at < 20000) {
+      return res.json(portalDataCache.data);
+    }
+    try {
+      await withRetry(() => ensureSeeded());
+    } catch (seedErr) {
+      console.error('portal-data seed warning:', seedErr?.message || seedErr);
+    }
+    if (!staticCatalogCache) {
+      try {
+        const [branchesSnap, fruitsSnap, productsSnap, bulletinsSnap, teamsSnap, questionsSnap] =
+          await withRetry(() => Promise.all([
+            db.collection('tree_branches').orderBy('order').get(),
+            db.collection('peace_fruits').get(),
+            db.collection('portal_products').get(),
+            db.collection('ebulletins').orderBy('order').get(),
+            db.collection('team_activities').orderBy('order').get(),
+            db.collection('reflection_questions').get()
+          ]));
+        staticCatalogCache = {
+          branches: branchesSnap.empty ? TREE_BRANCHES : branchesSnap.docs.map(serializeDoc),
+          fruits: fruitsSnap.empty ? PEACE_FRUITS : fruitsSnap.docs.map(serializeDoc),
+          products: productsSnap.empty ? PORTAL_PRODUCTS : productsSnap.docs.map(serializeDoc),
+          ebulletins: bulletinsSnap.empty ? EBULLETINS : bulletinsSnap.docs.map(serializeDoc),
+          teams: teamsSnap.empty ? TEAM_ACTIVITIES : teamsSnap.docs.map(serializeDoc),
+          questions: questionsSnap.empty ? REFLECTION_QUESTIONS : questionsSnap.docs.map(serializeDoc)
+        };
+      } catch (catErr) {
+        console.error('portal-data catalog fallback:', catErr?.message || catErr);
+        staticCatalogCache = null;
+      }
+    }
+    const catalog = staticCatalogCache || {
+      branches: TREE_BRANCHES,
+      fruits: PEACE_FRUITS,
+      products: PORTAL_PRODUCTS,
+      ebulletins: EBULLETINS,
+      teams: TEAM_ACTIVITIES,
+      questions: REFLECTION_QUESTIONS
+    };
+
+    let responses;
+    let leaderboard;
+    try {
+      const [responsesSnap, rankSnap] = await withRetry(() => Promise.all([
         db.collection('anonymous_responses').where('status', '==', 'published').limit(200).get(),
         db.collection('leaderboard_entries').orderBy('score', 'desc').limit(50).get()
-      ]);
+      ]));
+      responses = responsesSnap.docs
+        .map(serializeDoc)
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      leaderboard = rankSnap.docs.map(sanitizeLeaderboardDoc);
+    } catch (dynErr) {
+      console.error('portal-data dynamic fallback:', dynErr?.message || dynErr);
+      responses = portalDataCache?.data?.responses || STARTER_RESPONSES;
+      leaderboard = portalDataCache?.data?.leaderboard || STARTER_LEADERBOARD.map((e) => ({
+        id: e.id,
+        alias: e.alias,
+        school: e.school,
+        country: e.country,
+        avatarId: e.avatarId,
+        score: e.score,
+        fruitsCount: e.fruitsCount,
+        branchesCount: e.branchesCount,
+        leavesCount: e.leavesCount,
+        isStarterExample: Boolean(e.isStarterExample)
+      }));
+    }
 
-    const responses = responsesSnap.docs
-      .map(serializeDoc)
-      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-    const leaderboard = rankSnap.docs.map(sanitizeLeaderboardDoc);
-
-    res.json({
+    const data = {
       schools: PARTNER_SCHOOLS,
       avatars: AVATAR_IDS,
       links: PORTAL_LINKS,
       januaryTasks: JANUARY_TASKS,
       missions: COLLAB_MISSIONS,
-      branches: branchesSnap.docs.map(serializeDoc),
-      fruits: fruitsSnap.docs.map(serializeDoc),
-      products: productsSnap.docs.map(serializeDoc),
-      ebulletins: bulletinsSnap.docs.map(serializeDoc),
-      teams: teamsSnap.docs.map(serializeDoc),
-      questions: questionsSnap.docs.map(serializeDoc),
+      ...catalog,
       responses,
       leaderboard,
       schoolTotals: aggregateSchoolTotals(leaderboard)
-    });
+    };
+    portalDataCache = { at: Date.now(), data };
+    res.json(data);
   } catch (err) {
     console.error('portal-data error:', err);
     res.status(500).json({ error: 'portal_load_failed' });
@@ -377,6 +436,8 @@ app.post('/api/leaderboard', async (req, res) => {
     };
 
     await db.collection('leaderboard_entries').doc(docId).set(payload, { merge: true });
+    portalDataCache = null;
+    pushActivity({ kind: 'rank', icon: '🏆', alias: payload.alias, country: safeCountry, text: `${safeSchool} · ${score} ★` });
 
     const snap = await db.collection('leaderboard_entries').orderBy('score', 'desc').limit(50).get();
     const leaderboard = snap.docs.map(sanitizeLeaderboardDoc);
@@ -453,6 +514,8 @@ app.post('/api/responses', async (req, res) => {
     };
 
     const ref = await db.collection('anonymous_responses').add(payload);
+    portalDataCache = null;
+    pushActivity({ kind: 'leaf', icon: '🍃', alias: payload.alias, country: payload.country, text: answer });
     res.status(201).json({
       response: { id: ref.id, ...payload, createdAt: new Date().toISOString() }
     });
@@ -474,6 +537,7 @@ app.post('/api/responses/:id/appreciate', async (req, res) => {
     const snap = await ref.get();
     if (!snap.exists || snap.data().status !== 'published') return res.status(404).json({ error: 'not_found' });
     await ref.update({ appreciationCount: FieldValue.increment(1) });
+    portalDataCache = null;
     const updated = await ref.get();
     res.json({ appreciationCount: updated.data().appreciationCount || 0 });
   } catch (err) {
@@ -507,6 +571,7 @@ app.patch('/api/admin/responses/:id', requireCoordinator, async (req, res) => {
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: 'not_found' });
     await ref.update({ status });
+    portalDataCache = null;
     res.json({ id, status });
   } catch (err) {
     console.error('admin PATCH error:', err);
@@ -519,6 +584,7 @@ app.delete('/api/admin/responses/:id', requireCoordinator, async (req, res) => {
     const id = sanitizeText(req.params.id, 128);
     if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) return res.status(400).json({ error: 'invalid_id' });
     await db.collection('anonymous_responses').doc(id).delete();
+    portalDataCache = null;
     res.json({ deleted: id });
   } catch (err) {
     console.error('admin DELETE error:', err);
@@ -641,6 +707,7 @@ app.post('/api/garden/flower', async (req, res) => {
       createdAt: FieldValue.serverTimestamp()
     };
     const ref = await db.collection('garden_flowers').add(payload);
+    pushActivity({ kind: 'flower', icon: '🌷', alias: payload.alias, country: payload.country, text: message || type });
     res.status(201).json({ flower: { id: ref.id, ...payload, createdAt: new Date().toISOString() } });
   } catch (err) {
     console.error('garden POST error:', err);
@@ -668,6 +735,7 @@ app.post('/api/garden/idea', async (req, res) => {
       createdAt: FieldValue.serverTimestamp()
     };
     const ref = await db.collection('collab_ideas').add(payload);
+    pushActivity({ kind: 'idea', icon: '💡', alias: payload.alias, country: payload.country, text });
     res.status(201).json({ idea: { id: ref.id, ...payload, createdAt: new Date().toISOString() } });
   } catch (err) {
     console.error('idea POST error:', err);
@@ -694,6 +762,386 @@ app.delete('/api/admin/garden/:kind/:id', requireCoordinator, async (req, res) =
   } catch (err) {
     console.error('admin garden DELETE error:', err);
     res.status(500).json({ error: 'admin_delete_failed' });
+  }
+});
+
+// ---------------- Live layer: presence, chat, Q&A (child-safe, moderated) ----------------
+const SID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
+const PRESENCE_TTL_MS = 25000;
+const presence = new Map(); // sid -> peer
+const liveBuckets = new Map();
+const chatBuckets = new Map();
+const qaBuckets = new Map();
+let chatCache = null; // newest last
+let qaCache = null;
+let qaVersion = 1;
+const hiddenChatIds = [];
+const activityFeed = []; // newest first, in-memory ticker of public student contributions
+let activitySeeded = false;
+function pushActivity({ kind, icon, alias, country, text, ts }) {
+  activityFeed.unshift({ kind, icon, alias: String(alias || 'Explorer').slice(0, 28), country: country || 'INT', text: String(text || '').slice(0, 70), ts: ts == null ? Date.now() : Number(ts) || 0 });
+  activityFeed.sort((a, b) => b.ts - a.ts);
+  if (activityFeed.length > 30) activityFeed.length = 30;
+}
+async function seedActivity() {
+  if (activitySeeded) return;
+  activitySeeded = true;
+  try {
+    const { flowers, ideas } = await loadGardenState();
+    flowers.slice(0, 6).forEach((f) => pushActivity({ kind: 'flower', icon: '🌷', alias: f.alias, country: f.country, text: f.message || f.type, ts: Date.parse(f.createdAt) || 0 }));
+    ideas.slice(0, 6).forEach((i) => pushActivity({ kind: 'idea', icon: '💡', alias: i.alias, country: i.country, text: i.text, ts: Date.parse(i.createdAt) || 0 }));
+    const snap = await db.collection('leaderboard_entries').orderBy('score', 'desc').limit(5).get();
+    snap.docs.forEach((doc) => {
+      const raw = doc.data();
+      const r = sanitizeLeaderboardDoc(doc);
+      const ts = raw.updatedAt?.toMillis?.() || Date.parse(raw.updatedAt || raw.createdAt || '') || 0;
+      pushActivity({ kind: 'rank', icon: '🏆', alias: r.alias, country: r.country, text: `${r.school} · ${r.score} ★`, ts });
+    });
+  } catch (err) {
+    console.error('activity seed error:', err);
+  }
+}
+
+const publicId = (sid) => crypto.createHash('sha256').update(`pv-peer:${sid}`).digest('hex').slice(0, 12);
+
+function safeAlias(raw) {
+  const a = sanitizeText(raw, 28);
+  if (!a || isUnsafeText(a)) return 'Explorer';
+  return a;
+}
+function clampCoord(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(-60, Math.min(60, Number(n.toFixed(2)))) : 0;
+}
+function prunePresence() {
+  const now = Date.now();
+  for (const [sid, p] of presence) if (now - p.lastSeen > PRESENCE_TTL_MS) presence.delete(sid);
+}
+function serializeChat(doc) {
+  const d = doc.data();
+  return { id: doc.id, text: d.text, alias: d.alias, avatarId: d.avatarId, country: d.country, peer: d.peer || '', ts: d.ts || 0 };
+}
+function serializeQa(doc) {
+  const d = doc.data();
+  return {
+    id: doc.id, text: d.text, alias: d.alias, avatarId: d.avatarId, country: d.country, ts: d.ts || 0,
+    answers: (d.answers || []).filter((a) => a.status !== 'hidden').map((a) => ({ id: a.id, text: a.text, alias: a.alias, avatarId: a.avatarId, country: a.country, ts: a.ts, ai: Boolean(a.ai) }))
+  };
+}
+async function ensureChatCache() {
+  if (chatCache) return chatCache;
+  const snap = await db.collection('chat_messages').where('status', '==', 'published').limit(400).get();
+  chatCache = snap.docs.map(serializeChat).sort((a, b) => a.ts - b.ts).slice(-120);
+  return chatCache;
+}
+async function ensureQaCache() {
+  if (qaCache) return qaCache;
+  const snap = await db.collection('qa_items').where('status', '==', 'published').limit(200).get();
+  qaCache = snap.docs.map(serializeQa).sort((a, b) => b.ts - a.ts).slice(0, 80);
+  return qaCache;
+}
+function authorFrom(body) {
+  const country = sanitizeText(body?.country, 8).toUpperCase();
+  return {
+    alias: safeAlias(body?.alias),
+    avatarId: ALLOWED_AVATARS.has(body?.avatarId) ? body.avatarId : 'dove',
+    country: ALLOWED_COUNTRIES.has(country) ? country : 'INT'
+  };
+}
+
+app.post('/api/live/heartbeat', async (req, res) => {
+  try {
+    if (!checkRateLimit(liveBuckets, req.ip || 'unknown', 60, 60 * 1000)) return res.status(429).json({ error: 'rate_limited' });
+    const sid = String(req.body?.sid || '');
+    if (!SID_RE.test(sid)) return res.status(400).json({ error: 'invalid_sid' });
+    prunePresence();
+    if (presence.has(sid) || presence.size < 300) {
+      const prev = presence.get(sid);
+      const rawSchool = sanitizeText(req.body?.school, 140);
+      const peer = {
+        id: publicId(sid),
+        ...authorFrom(req.body),
+        school: VALID_SCHOOL_NAMES.has(rawSchool) ? rawSchool : '',
+        score: Math.max(0, Math.min(1500, Math.floor(Number(req.body?.score) || 0))),
+        guest: Boolean(req.body?.guest),
+        x: clampCoord(req.body?.x),
+        z: clampCoord(req.body?.z),
+        since: prev?.since || Date.now(),
+        lastSeen: Date.now()
+      };
+      presence.set(sid, peer);
+      recordVisit(peer, !prev).catch((err) => console.error('visit record error:', err));
+    }
+    const since = Number(req.body?.since) || 0;
+    await seedActivity();
+    const chat = await ensureChatCache().catch(() => []);
+    res.json({
+      you: publicId(sid),
+      count: presence.size,
+      online: Array.from(presence.values()).slice(0, 60).map(({ lastSeen, ...p }) => p),
+      visitsTotal: statsCache?.data?.total || 0,
+      messages: chat.filter((m) => m.ts > since).slice(-60),
+      qaStamp: qaVersion,
+      hiddenChat: hiddenChatIds,
+      activity: activityFeed.slice(0, 14),
+      now: Date.now()
+    });
+  } catch (err) {
+    console.error('heartbeat error:', err);
+    res.status(500).json({ error: 'live_failed' });
+  }
+});
+
+// Visitor log (alias + avatar + country + school only, never contact data)
+const visitWriteAt = new Map();
+let statsCache = null;
+const dayKey = () => new Date().toISOString().slice(0, 10);
+async function recordVisit(peer, isNew) {
+  const now = Date.now();
+  if (!isNew && now - (visitWriteAt.get(peer.id) || 0) < 120000) return;
+  visitWriteAt.set(peer.id, now);
+  if (visitWriteAt.size > 5000) visitWriteAt.clear();
+  const ref = db.collection('visitors').doc(`v-${peer.id}`);
+  const data = { alias: peer.alias, avatarId: peer.avatarId, country: peer.country, school: peer.school, score: peer.score, guest: peer.guest, lastSeen: now };
+  if (isNew) {
+    const snap = await ref.get();
+    if (!snap.exists) data.firstSeen = now;
+    data.visits = FieldValue.increment(1);
+    await db.collection('live_stats').doc('totals').set({ total: FieldValue.increment(1), days: { [dayKey()]: FieldValue.increment(1) }, updatedAt: now }, { merge: true });
+    if (statsCache?.data) statsCache.data.total = (statsCache.data.total || 0) + 1;
+  }
+  await ref.set(data, { merge: true });
+}
+
+app.get('/api/live/stats', async (_req, res) => {
+  try {
+    if (!statsCache || Date.now() - statsCache.at > 15000) {
+      const [tSnap, vSnap] = await Promise.all([
+        db.collection('live_stats').doc('totals').get(),
+        db.collection('visitors').orderBy('lastSeen', 'desc').limit(300).get()
+      ]);
+      const t = tSnap.exists ? tSnap.data() : {};
+      const dayMap = { ...(t.days || {}) };
+      Object.keys(t).forEach((k) => { if (k.startsWith('days.')) { const d = k.slice(5); dayMap[d] = (dayMap[d] || 0) + (Number(t[k]) || 0); } });
+      const visitors = vSnap.docs.map((d) => d.data());
+      const byCountry = { TR: 0, RO: 0, UA: 0, INT: 0 };
+      visitors.forEach((v) => { byCountry[ALLOWED_COUNTRIES.has(v.country) ? v.country : 'INT'] += 1; });
+      statsCache = {
+        at: Date.now(),
+        data: {
+          total: t.total || 0,
+          today: dayMap[dayKey()] || 0,
+          days: Object.entries(dayMap).sort((a, b) => a[0].localeCompare(b[0])).slice(-14).map(([day, n]) => ({ day, n })),
+          explorers: visitors.length,
+          byCountry,
+          recent: visitors.slice(0, 40).map((v) => ({
+            alias: v.alias || 'Explorer', avatarId: ALLOWED_AVATARS.has(v.avatarId) ? v.avatarId : 'dove', country: v.country || 'INT',
+            school: v.school || '', score: Number(v.score) || 0, guest: Boolean(v.guest), visits: Number(v.visits) || 1,
+            firstSeen: v.firstSeen || v.lastSeen || 0, lastSeen: v.lastSeen || 0
+          }))
+        }
+      };
+    }
+    const online = Array.from(presence.values());
+    const onlineByCountry = { TR: 0, RO: 0, UA: 0, INT: 0 };
+    online.forEach((p) => { onlineByCountry[p.country] = (onlineByCountry[p.country] || 0) + 1; });
+    res.json({ ...statsCache.data, online: online.length, onlineByCountry });
+  } catch (err) {
+    console.error('stats error:', err);
+    res.status(500).json({ error: 'stats_failed' });
+  }
+});
+
+app.post('/api/live/leave', (req, res) => {
+  const sid = String(req.body?.sid || '');
+  if (SID_RE.test(sid)) presence.delete(sid);
+  res.json({ ok: true });
+});
+
+app.post('/api/chat', async (req, res) => {
+  try {
+    if (!checkRateLimit(chatBuckets, req.ip || 'unknown', 8, 60 * 1000)) return res.status(429).json({ error: 'rate_limited' });
+    const sid = String(req.body?.sid || '');
+    const text = sanitizeText(req.body?.text, 200);
+    if (!SID_RE.test(sid) || text.length < 1) return res.status(400).json({ error: 'validation_error' });
+    if (isUnsafeText(text, req.body?.alias)) return res.status(400).json({ error: 'pii_blocked' });
+    const msg = { text, ...authorFrom(req.body), peer: publicId(sid), ts: Date.now() };
+    const ref = await db.collection('chat_messages').add({ ...msg, status: 'published', createdAt: FieldValue.serverTimestamp() });
+    const cache = await ensureChatCache();
+    cache.push({ id: ref.id, ...msg });
+    if (cache.length > 120) cache.splice(0, cache.length - 120);
+    res.status(201).json({ message: { id: ref.id, ...msg } });
+  } catch (err) {
+    console.error('chat POST error:', err);
+    res.status(500).json({ error: 'save_failed' });
+  }
+});
+
+app.get('/api/qa', async (_req, res) => {
+  try {
+    res.json({ items: await ensureQaCache() });
+  } catch (err) {
+    console.error('qa GET error:', err);
+    res.status(500).json({ error: 'qa_load_failed' });
+  }
+});
+
+app.post('/api/qa', async (req, res) => {
+  try {
+    if (!checkRateLimit(qaBuckets, req.ip || 'unknown', 6, 10 * 60 * 1000)) return res.status(429).json({ error: 'rate_limited' });
+    const text = sanitizeText(req.body?.text, 240);
+    if (text.length < 5) return res.status(400).json({ error: 'too_short' });
+    if (isUnsafeText(text, req.body?.alias)) return res.status(400).json({ error: 'pii_blocked' });
+    const item = { text, ...authorFrom(req.body), ts: Date.now(), answers: [] };
+    const ref = await db.collection('qa_items').add({ ...item, status: 'published', createdAt: FieldValue.serverTimestamp() });
+    const cache = await ensureQaCache();
+    cache.unshift({ id: ref.id, ...item });
+    pushActivity({ kind: 'qa', icon: '❓', alias: item.alias, country: item.country, text });
+    qaVersion += 1;
+    res.status(201).json({ item: { id: ref.id, ...item } });
+  } catch (err) {
+    console.error('qa POST error:', err);
+    res.status(500).json({ error: 'save_failed' });
+  }
+});
+
+app.post('/api/qa/:id/answer', async (req, res) => {
+  try {
+    if (!checkRateLimit(qaBuckets, req.ip || 'unknown', 12, 10 * 60 * 1000)) return res.status(429).json({ error: 'rate_limited' });
+    const id = sanitizeText(req.params.id, 128);
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) return res.status(400).json({ error: 'invalid_id' });
+    const text = sanitizeText(req.body?.text, 240);
+    if (text.length < 2) return res.status(400).json({ error: 'too_short' });
+    if (isUnsafeText(text, req.body?.alias)) return res.status(400).json({ error: 'pii_blocked' });
+    const answer = { id: crypto.randomBytes(6).toString('hex'), text, ...authorFrom(req.body), ts: Date.now(), status: 'published' };
+    const ref = db.collection('qa_items').doc(id);
+    const snap = await ref.get();
+    if (!snap.exists || snap.data().status !== 'published') return res.status(404).json({ error: 'not_found' });
+    if ((snap.data().answers || []).length >= 40) return res.status(400).json({ error: 'thread_full' });
+    await ref.update({ answers: FieldValue.arrayUnion(answer) });
+    const cache = await ensureQaCache();
+    const item = cache.find((q) => q.id === id);
+    const { status, ...pub } = answer;
+    if (item) item.answers.push(pub);
+    pushActivity({ kind: 'answer', icon: '💬', alias: pub.alias, country: pub.country, text });
+    qaVersion += 1;
+    res.status(201).json({ answer: pub });
+  } catch (err) {
+    console.error('qa answer error:', err);
+    res.status(500).json({ error: 'save_failed' });
+  }
+});
+
+app.delete('/api/admin/live/:kind/:id', requireCoordinator, async (req, res) => {
+  try {
+    const id = sanitizeText(req.params.id, 128);
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) return res.status(400).json({ error: 'invalid_id' });
+    if (req.params.kind === 'chat') {
+      await db.collection('chat_messages').doc(id).update({ status: 'hidden' });
+      if (chatCache) chatCache = chatCache.filter((m) => m.id !== id);
+      hiddenChatIds.push(id);
+      if (hiddenChatIds.length > 60) hiddenChatIds.shift();
+    } else if (req.params.kind === 'qa') {
+      await db.collection('qa_items').doc(id).update({ status: 'hidden' });
+      if (qaCache) qaCache = qaCache.filter((q) => q.id !== id);
+    } else if (req.params.kind === 'answer') {
+      const [qid, aid] = id.split('_');
+      const ref = db.collection('qa_items').doc(qid || 'x');
+      const snap = await ref.get();
+      if (snap.exists) {
+        const answers = (snap.data().answers || []).map((a) => (a.id === aid ? { ...a, status: 'hidden' } : a));
+        await ref.update({ answers });
+        const item = qaCache?.find((q) => q.id === qid);
+        if (item) item.answers = item.answers.filter((a) => a.id !== aid);
+      }
+    } else return res.status(400).json({ error: 'invalid_kind' });
+    qaVersion += 1;
+    res.json({ hidden: id });
+  } catch (err) {
+    console.error('admin live DELETE error:', err);
+    res.status(500).json({ error: 'admin_delete_failed' });
+  }
+});
+
+// ---------------- AI helper for Q&A (child-safe; activates automatically when the AI API is available) ----------------
+const AI_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || firebaseConfig.projectId;
+const AI_MODEL = process.env.AI_MODEL || 'gemini-2.5-flash';
+const aiBuckets = new Map();
+let aiDisabledUntil = 0;
+const AI_SYSTEM = `You are "Peace Dove", the friendly guide of PEACEVERSE: Rebuilding the Tree of Life Together, an eTwinning project of six schools in Türkiye, Romania and Ukraine (students aged 12-18).
+Answer in the same language as the question, in at most 90 words, warmly and simply. Topics: peace, kindness, nature, friendship, unity, the project months (Sep plant roots, Oct kindness & logo/poster, Nov launch, Dec, Jan-Jun collaborative missions, monthly progress posters), how to use this 3D portal (guided route, flash cards, garden, ideas board, ranking, chat, Q&A).
+Never ask for or reveal personal data. Refuse unsafe, violent, political-partisan or adult topics politely and redirect to peace and learning. If unsure, suggest asking a teacher.`;
+const FAQ = [
+  [/(rota|route|traseu|маршрут|nasıl|how|start|başla)/i, { en: 'Press “Next ▶” at the top: the glowing route line and voiced flash cards guide you station by station. Tap the ground to walk.', tr: 'Üstteki “Sonraki ▶” düğmesine bas: parlayan rota çizgisi ve sesli kartlar seni durak durak götürür. Yürümek için zemine dokun.', ro: 'Apasă „Înainte ▶” sus: linia luminoasă și cardurile vocale te ghidează. Atinge solul ca să mergi.', uk: 'Натисни «Далі ▶» угорі: світна лінія та голосові картки ведуть тебе. Торкнись землі, щоб іти.' }],
+  [/(poster|afiş|afis|screenshot|ekran)/i, { en: 'Every month, capture each step you complete with 📸 and press “Make my poster” to share your progress poster with partners.', tr: 'Her ay tamamladığın adımları 📸 ile yakala, “Posterimi oluştur” ile ilerleme posterini ortaklarla paylaş.', ro: 'Lunar, capturează pașii cu 📸 și apasă „Creează posterul” pentru a-ți împărtăși progresul.', uk: 'Щомісяця фіксуй кроки 📸 і натисни «Створити постер», щоб поділитися прогресом.' }],
+  [/(puan|score|point|sıralama|rank|clasament|рейтинг)/i, { en: 'You earn ★ by visiting stations, collecting Peace Seeds, harvesting fruits and adding ideas. Publish your score in the Ranking to help your school.', tr: 'Duraklar, Barış Tohumları, meyveler ve fikirlerle ★ kazanırsın. Okulun için puanını Sıralama’da yayınla.', ro: 'Câștigi ★ vizitând stații, adunând semințe și adăugând idei. Publică scorul în clasament.', uk: 'Ти отримуєш ★ за станції, насіння миру та ідеї. Опублікуй результат у рейтингу.' }],
+  [/(garden|bahçe|bahce|grădin|сад|flower|çiçek)/i, { en: 'Go to the Peace Garden and drag a flower onto the field with a kind message — everyone sees it live.', tr: 'Barış Bahçesi’ne git, nazik bir mesajla çiçeği alana sürükle — herkes canlı görür.', ro: 'Mergi în Grădina Păcii și trage o floare cu un mesaj frumos.', uk: 'Перейди до Саду миру й перетягни квітку з добрим повідомленням.' }]
+];
+function faqAnswer(text, lang) {
+  const hit = FAQ.find(([re]) => re.test(text));
+  const pick = (o) => o[lang] || o.en;
+  if (hit) return pick(hit[1]);
+  return pick({ en: 'Great question! Friends and teachers can answer below. Tip: follow the guided route and ask your teacher for this month’s mission.', tr: 'Harika soru! Arkadaşların ve öğretmenler aşağıdan yanıtlayabilir. İpucu: rehberli rotayı izle, bu ayın görevini öğretmenine sor.', ro: 'Întrebare bună! Colegii și profesorii pot răspunde mai jos.', uk: 'Чудове питання! Друзі та вчителі можуть відповісти нижче.' });
+}
+async function getGoogleToken() {
+  if (!process.env.K_SERVICE) return null;
+  const r = await fetch('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token', { headers: { 'Metadata-Flavor': 'Google' } });
+  if (!r.ok) return null;
+  return (await r.json()).access_token;
+}
+async function askAi(question) {
+  if (Date.now() < aiDisabledUntil) return null;
+  try {
+    const token = await getGoogleToken();
+    if (!token) return null;
+    const url = `https://aiplatform.googleapis.com/v1/projects/${AI_PROJECT}/locations/global/publishers/google/models/${AI_MODEL}:generateContent`;
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Goog-User-Project': AI_PROJECT },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: AI_SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: question }] }],
+        generationConfig: { maxOutputTokens: 300, temperature: 0.5, thinkingConfig: { thinkingBudget: 0 } }
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!r.ok) {
+      if (r.status === 403 || r.status === 404) aiDisabledUntil = Date.now() + 10 * 60 * 1000;
+      return null;
+    }
+    const data = await r.json();
+    const out = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+    return out ? out.slice(0, 600) : null;
+  } catch {
+    return null;
+  }
+}
+
+app.post('/api/qa/:id/ai', async (req, res) => {
+  try {
+    if (!checkRateLimit(aiBuckets, req.ip || 'unknown', 10, 10 * 60 * 1000)) return res.status(429).json({ error: 'rate_limited' });
+    const id = sanitizeText(req.params.id, 128);
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) return res.status(400).json({ error: 'invalid_id' });
+    const lang = ['en', 'tr', 'ro', 'uk'].includes(req.body?.lang) ? req.body.lang : 'en';
+    const ref = db.collection('qa_items').doc(id);
+    const snap = await ref.get();
+    if (!snap.exists || snap.data().status !== 'published') return res.status(404).json({ error: 'not_found' });
+    const q = snap.data();
+    if ((q.answers || []).some((a) => a.ai && a.status !== 'hidden')) return res.status(409).json({ error: 'already_answered' });
+    const aiText = await askAi(q.text);
+    const text = sanitizeText(aiText || faqAnswer(q.text, lang), 600);
+    if (isUnsafeText(text)) return res.status(400).json({ error: 'pii_blocked' });
+    const answer = { id: crypto.randomBytes(6).toString('hex'), text, alias: aiText ? '🕊️ Peace Dove AI' : '🕊️ Peace Dove', avatarId: 'dove', country: 'INT', ai: true, ts: Date.now(), status: 'published' };
+    await ref.update({ answers: FieldValue.arrayUnion(answer) });
+    const cache = await ensureQaCache();
+    const item = cache.find((x) => x.id === id);
+    const { status, ...pub } = answer;
+    if (item) item.answers.push(pub);
+    qaVersion += 1;
+    res.status(201).json({ answer: pub, ai: Boolean(aiText) });
+  } catch (err) {
+    console.error('qa ai error:', err);
+    res.status(500).json({ error: 'ai_failed' });
   }
 });
 
