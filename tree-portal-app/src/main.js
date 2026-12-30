@@ -756,7 +756,7 @@ function renderChrome() {
     const prevNavScroll = topbar.querySelector('#nav-pills')?.scrollLeft || 0;
     topbar.innerHTML = `
       <div class="brand">
-        <img class="brand-logo" src="/media/project-logo.jpg" alt="PEACEVERSE" />
+        <img class="brand-logo" src="/media/project-logo.jpg?v=53" alt="PEACEVERSE" />
         <div class="brand-text">
           <strong>${esc(d.brandTitle)}</strong>
           <small>${esc(LT.motto)}</small>
@@ -1042,10 +1042,10 @@ function renderEntryOverlay() {
         <button class="entry-x" id="entry-x" title="${esc(T.exitEntry)}" aria-label="${esc(T.exitEntry)}">×</button>
         <div class="entry-visual-col">
           <div class="poster-portal" id="poster-zoom-trigger">
-            <img class="poster-img" src="/media/peaceverse-poster.jpg" alt="PEACEVERSE winning poster" />
+            <img class="poster-img" src="/media/peaceverse-poster.jpg?v=53" alt="PEACEVERSE winning poster" />
           </div>
           <div class="entry-brand">
-            <img class="crest" src="/media/project-logo.jpg" alt="PEACEVERSE logo" />
+            <img class="crest" src="/media/project-logo.jpg?v=53" alt="PEACEVERSE logo" />
             <div>
               <p class="entry-motto">${esc(T.motto)}</p>
               <h1>${esc(d.enterTitle)}</h1>

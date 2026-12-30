@@ -737,7 +737,7 @@ export const PORTAL_PRODUCTS = [
     school: 'TOKİ Kayaşehir MTAL · İstanbul, Türkiye',
     credit: 'Sevgi Bayram / TOKİ Kayaşehir MTAL',
     date: '2026-09-20',
-    image: '/media/peaceverse-poster.jpg',
+    image: '/media/peaceverse-poster.jpg?v=53',
     sourceUrl: 'https://padlet.com/therebuildingthetreeoflife/4-september-2026-plant-the-roots-peaceverse-workline-activit-s023hr40tkezz3c32dvd',
     extraUrl: '',
     audioSrc: '/media/narration/PEACE_01_Roots_TR_EN.mp3'

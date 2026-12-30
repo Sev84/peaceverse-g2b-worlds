@@ -1148,7 +1148,7 @@ app.post('/api/qa/:id/ai', async (req, res) => {
 const distDir = path.join(__dirname, 'dist');
 const publicDir = path.join(__dirname, 'public');
 app.use('/media', express.static(path.join(publicDir, 'media'), {
-  maxAge: '7d',
+  maxAge: '1h',
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('.hdr')) res.setHeader('Content-Type', 'application/octet-stream');
     else if (filePath.endsWith('.glb')) res.setHeader('Content-Type', 'model/gltf-binary');
@@ -1165,11 +1165,19 @@ app.use('/downloads', express.static(path.join(publicDir, 'downloads'), {
     }
   }
 }));
-app.use(express.static(distDir, { maxAge: '1h' }));
+app.use(express.static(distDir, {
+  maxAge: '7d',
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+  }
+}));
 
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'not_found' });
   const indexHtml = path.join(distDir, 'index.html');
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   if (fs.existsSync(indexHtml)) return res.sendFile(indexHtml);
   return res.status(503).send('Portal build missing.');
 });

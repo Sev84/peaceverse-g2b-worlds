@@ -40,7 +40,7 @@ export function createPosterMaker(h) {
     g.addColorStop(0, '#f8f2e2'); g.addColorStop(1, '#efe4c8');
     x.fillStyle = g; x.fillRect(0, 0, W, H);
     x.strokeStyle = '#7a9a5a'; x.lineWidth = 10; x.strokeRect(24, 24, W - 48, H - 48);
-    const logo = await loadImg('/media/project-logo.jpg');
+    const logo = await loadImg('/media/project-logo.jpg?v=53');
     if (logo) x.drawImage(logo, 60, 56, 190, 190);
     x.fillStyle = '#2f4a2a'; x.textAlign = 'left';
     x.font = '700 76px Georgia, serif'; x.fillText('PEACEVERSE', 280, 140);
