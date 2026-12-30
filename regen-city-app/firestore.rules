@@ -1,0 +1,345 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   - /regen_explorers/{userId}:
+//       uid (string, immutable, == userId == request.auth.uid),
+//       explorerCode (string, immutable on update, regex ^REGEN-(TR|RO|UA|INT)-[0-9]{4}$),
+//       nickname (trimmed string 1..40, no '@'/email),
+//       firstNameInitial (trimmed string 1..30, no '@'/email),
+//       username (trimmed string 2..24, no '@'/email),
+//       school (enum of 8 official PARTNER_SCHOOLS names),
+//       country (enum TR|RO|UA|INT),
+//       role (enum detective|engineer|designer|architect),
+//       avatarId (enum drop|sprout|sensor|cycle|rain|builder|scientist|guardian),
+//       language (enum en|tr|ro|uk),
+//       readZones (list <= 7, unique ints in [0..6]),
+//       solvedZones (list <= 7, unique ints in [0..6]),
+//       visitedZones (list <= 7, unique ints in [0..6]),
+//       checklistItems (list <= 21, unique strings in '0:0'..'6:2'),
+//       capturedStepsCount (int 0..9),
+//       score (int 0..280, == expectedExplorerScore(data)),
+//       visits (int 1..10000, == 1 on create, monotonic +0 or +1 on update),
+//       createdAt (timestamp == request.time on create, immutable),
+//       lastSeenAt (timestamp == request.time),
+//       updatedAt (timestamp == request.time)
+//   - /regen_zone_notes/{noteId}:
+//       ownerId (string, immutable, == request.auth.uid),
+//       zoneIndex (int 0..6, immutable),
+//       note (string <= 800),
+//       createdAt (timestamp == request.time on create, immutable),
+//       updatedAt (timestamp == request.time)
+//   - /regen_settings/{settingId}:
+//       settingId (string == 'class_focus'),
+//       activeZoneIndex (int -1..6, -1 means none),
+//       classNotice (string <= 180),
+//       updatedByUid (string == request.auth.uid),
+//       updatedAt (timestamp == request.time)
+//   - /regen_padlet_boards/{boardId}:
+//       title (trimmed string 1..120),
+//       description (string <= 300),
+//       boardUrl (string <= 300, ^https://padlet[.]com/[a-zA-Z0-9_./?=&%#-]+$),
+//       embedUrl (string <= 120, ^https://padlet[.]com/embed/[a-zA-Z0-9_-]+$),
+//       monthTag (trimmed string 1..40),
+//       addedByUid (string, immutable, == request.auth.uid on create),
+//       createdAt (timestamp == request.time on create, immutable),
+//       updatedAt (timestamp == request.time)
+//
+// Access Matrix:
+//   - /regen_explorers/{userId}:
+//       get: owner OR verified non-anonymous authenticated user (non-PII classroom directory for Online Now, Past Visitors & Ranking)
+//       list: verified non-anonymous authenticated users (rule-enforced request.query.limit <= 200)
+//       create: owner only (uid == userId == request.auth.uid, explorerCode & school match country, visits == 1, timestamps == request.time, valid schema & score)
+//       update: owner only (uid, explorerCode, country, createdAt immutable, school matches country, visits +0 or +1 with 30s cooldown on +1 & legacy-safe checks, lastSeenAt/updatedAt == request.time, valid schema & score)
+//       delete: owner only (isOwner(userId))
+//   - /regen_zone_notes/{noteId}:
+//       get: verified owner only (allows missing-doc get for own deterministic noteId ${uid}_z0.._z6)
+//       list: verified owner only (resource.data.ownerId == request.auth.uid)
+//       create: verified owner (ownerId == request.auth.uid, noteId == ${uid}_z${zoneIndex}, createdAt == request.time, valid schema)
+//       update: verified owner (ownerId, zoneIndex, createdAt immutable, updatedAt == request.time, valid schema)
+//       delete: verified owner (resource.data.ownerId == request.auth.uid)
+//   - /regen_settings/{settingId}:
+//       get: verified authenticated users (settingId == 'class_focus')
+//       list, create, update, delete: verified coordinator only (isAdmin(), create/update/delete scoped to 'class_focus')
+//   - /regen_padlet_boards/{boardId}:
+//       get: verified authenticated users
+//       list: verified authenticated users (rule-enforced request.query.limit <= 100)
+//       create, update, delete: verified coordinator only (isAdmin())
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isVerifiedExplorer() {
+      return isAuthenticated()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isVerifiedExplorer() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.get('email', '') == 'sevgibayram84@gmail.com'
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+    }
+
+    function isOwnZoneNoteId(noteId) {
+      return isVerifiedExplorer() && noteId in [
+        request.auth.uid + '_z0',
+        request.auth.uid + '_z1',
+        request.auth.uid + '_z2',
+        request.auth.uid + '_z3',
+        request.auth.uid + '_z4',
+        request.auth.uid + '_z5',
+        request.auth.uid + '_z6'
+      ];
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidSchool(val) {
+      return val is string && val in [
+        'İstanbul TOKİ Kayaşehir Mesleki ve Teknik Anadolu Lisesi',
+        'İstanbul Silivri Yusuf Sarıbekir Mesleki ve Teknik Anadolu Lisesi',
+        'Samsun Canik Borsa İstanbul Anadolu Lisesi',
+        'Türkiye STEMCYCLE Partner Vocational / High School',
+        'Liceul Teoretic “Aurel Vlaicu”',
+        'Romania STEMCYCLE Partner School',
+        'Ripky Lyceum of the Ripky Settlement Council',
+        'Guest / International Partner School'
+      ];
+    }
+
+    function isSchoolMatchingCountry(school, country) {
+      return (country == 'TR' && school in [
+          'İstanbul TOKİ Kayaşehir Mesleki ve Teknik Anadolu Lisesi',
+          'İstanbul Silivri Yusuf Sarıbekir Mesleki ve Teknik Anadolu Lisesi',
+          'Samsun Canik Borsa İstanbul Anadolu Lisesi',
+          'Türkiye STEMCYCLE Partner Vocational / High School'
+        ])
+        || (country == 'RO' && school in [
+          'Liceul Teoretic “Aurel Vlaicu”',
+          'Romania STEMCYCLE Partner School'
+        ])
+        || (country == 'UA' && school in [
+          'Ripky Lyceum of the Ripky Settlement Council'
+        ])
+        || (country == 'INT' && school in [
+          'Guest / International Partner School'
+        ]);
+    }
+
+    function isSafeDisplayText(val, minLen, maxLen) {
+      return val is string
+        && val == val.trim()
+        && val.size() >= minLen
+        && val.size() <= maxLen
+        && !val.matches("(?s).*[@\\x{FF20}\\r\\n<>].*")
+        && !val.matches("(?is).*(https?://|www\\.|mailto:).*");
+    }
+
+    function isValidZoneList(listVal) {
+      return listVal is list
+        && listVal.size() <= 7
+        && listVal.toSet().size() == listVal.size()
+        && listVal.hasOnly([0, 1, 2, 3, 4, 5, 6]);
+    }
+
+    function isValidChecklist(listVal) {
+      return listVal is list
+        && listVal.size() <= 21
+        && listVal.toSet().size() == listVal.size()
+        && listVal.hasOnly([
+          '0:0', '0:1', '0:2',
+          '1:0', '1:1', '1:2',
+          '2:0', '2:1', '2:2',
+          '3:0', '3:1', '3:2',
+          '4:0', '4:1', '4:2',
+          '5:0', '5:1', '5:2',
+          '6:0', '6:1', '6:2'
+        ]);
+    }
+
+    function expectedExplorerScore(data) {
+      return data.readZones.size() * 10
+        + data.solvedZones.size() * 20
+        + (data.checklistItems.hasAll(['0:0', '0:1', '0:2']) ? 10 : 0)
+        + (data.checklistItems.hasAll(['1:0', '1:1', '1:2']) ? 10 : 0)
+        + (data.checklistItems.hasAll(['2:0', '2:1', '2:2']) ? 10 : 0)
+        + (data.checklistItems.hasAll(['3:0', '3:1', '3:2']) ? 10 : 0)
+        + (data.checklistItems.hasAll(['4:0', '4:1', '4:2']) ? 10 : 0)
+        + (data.checklistItems.hasAll(['5:0', '5:1', '5:2']) ? 10 : 0)
+        + (data.checklistItems.hasAll(['6:0', '6:1', '6:2']) ? 10 : 0);
+    }
+
+    function isValidExplorer(data) {
+      return hasRequiredFields(data, [
+          'uid', 'explorerCode', 'nickname', 'firstNameInitial', 'username', 'school',
+          'country', 'role', 'avatarId', 'language',
+          'readZones', 'solvedZones', 'visitedZones', 'checklistItems',
+          'capturedStepsCount', 'score', 'visits', 'createdAt', 'lastSeenAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'uid', 'explorerCode', 'nickname', 'firstNameInitial', 'username', 'school',
+          'country', 'role', 'avatarId', 'language',
+          'readZones', 'solvedZones', 'visitedZones', 'checklistItems',
+          'capturedStepsCount', 'score', 'visits', 'createdAt', 'lastSeenAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.explorerCode is string && data.explorerCode.matches("^REGEN-(TR|RO|UA|INT)-[0-9]{4}$")
+        && isSafeDisplayText(data.nickname, 1, 40)
+        && isSafeDisplayText(data.firstNameInitial, 1, 30)
+        && isSafeDisplayText(data.username, 2, 24)
+        && data.username.matches("^[^\\s@/:?#\\r\\n<>\"'`\\x{00A0}\\x{200B}\\x{202E}\\x{FEFF}\\x{FF20}]{2,24}$")
+        && data.country is string && data.country in ['TR', 'RO', 'UA', 'INT']
+        && isValidSchool(data.school)
+        && isSchoolMatchingCountry(data.school, data.country)
+        && data.explorerCode.matches('^REGEN-' + data.country + '-[0-9]{4}$')
+        && data.role is string && data.role in ['detective', 'engineer', 'designer', 'architect']
+        && data.avatarId is string && data.avatarId in ['drop', 'sprout', 'sensor', 'cycle', 'rain', 'builder', 'scientist', 'guardian']
+        && data.language is string && data.language in ['en', 'tr', 'ro', 'uk']
+        && isValidZoneList(data.readZones)
+        && isValidZoneList(data.solvedZones)
+        && isValidZoneList(data.visitedZones)
+        && isValidChecklist(data.checklistItems)
+        && data.capturedStepsCount is int && data.capturedStepsCount >= 0 && data.capturedStepsCount <= 9
+        && data.score is int && data.score >= 0 && data.score <= 280
+        && data.score == expectedExplorerScore(data)
+        && data.visits is int && data.visits >= 1 && data.visits <= 10000
+        && data.createdAt is timestamp
+        && data.lastSeenAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidZoneNote(data) {
+      return hasRequiredFields(data, ['ownerId', 'zoneIndex', 'note', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'zoneIndex', 'note', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.zoneIndex is int && data.zoneIndex >= 0 && data.zoneIndex <= 6
+        && data.note is string && data.note.size() <= 800
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassSettings(data) {
+      return hasRequiredFields(data, ['settingId', 'activeZoneIndex', 'classNotice', 'updatedByUid', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['settingId', 'activeZoneIndex', 'classNotice', 'updatedByUid', 'updatedAt'])
+        && data.settingId == 'class_focus'
+        && data.activeZoneIndex is int && data.activeZoneIndex >= -1 && data.activeZoneIndex <= 6
+        && data.classNotice is string && data.classNotice.size() <= 180
+        && data.updatedByUid is string && data.updatedByUid == request.auth.uid
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPadletBoard(data) {
+      return hasRequiredFields(data, ['title', 'description', 'boardUrl', 'embedUrl', 'monthTag', 'addedByUid', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['title', 'description', 'boardUrl', 'embedUrl', 'monthTag', 'addedByUid', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title == data.title.trim() && data.title.size() >= 1 && data.title.size() <= 120
+        && data.description is string && data.description.size() <= 300
+        && data.boardUrl is string && data.boardUrl.size() <= 300
+        && data.boardUrl.matches("^https://padlet[.]com/[a-zA-Z0-9][a-zA-Z0-9_./?=&%#-]*$")
+        && !data.boardUrl.matches(".*[.][.].*")
+        && data.embedUrl is string && data.embedUrl.size() <= 120 && data.embedUrl.matches("^https://padlet[.]com/embed/[a-zA-Z0-9_-]+$")
+        && data.monthTag is string && data.monthTag == data.monthTag.trim() && data.monthTag.size() >= 1 && data.monthTag.size() <= 40
+        && data.addedByUid is string && data.addedByUid.size() > 0 && data.addedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /regen_explorers/{userId} {
+      allow get: if isOwner(userId) || isVerifiedExplorer();
+      allow list: if isVerifiedExplorer() && request.query.limit != null && request.query.limit <= 200;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.visits == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.lastSeenAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidExplorer(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid', 'explorerCode', 'country', 'createdAt'])
+        && (
+          (
+            (!('visits' in resource.data) || !(resource.data.visits is int) || resource.data.visits < 1)
+            && request.resource.data.visits == 1
+          )
+          || (
+            ('visits' in resource.data)
+            && resource.data.visits is int
+            && resource.data.visits >= 1
+            && (
+              request.resource.data.visits == resource.data.visits
+              || (
+                request.resource.data.visits == resource.data.visits + 1
+                && (
+                  !('lastSeenAt' in resource.data)
+                  || !(resource.data.lastSeenAt is timestamp)
+                  || request.time >= resource.data.lastSeenAt + duration.value(30, 's')
+                )
+              )
+            )
+          )
+        )
+        && request.resource.data.lastSeenAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidExplorer(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /regen_zone_notes/{noteId} {
+      allow get: if isVerifiedExplorer()
+        && ((resource == null && isOwnZoneNoteId(noteId))
+          || (resource != null && resource.data.ownerId == request.auth.uid));
+      allow list: if isVerifiedExplorer() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedExplorer()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidZoneNote(request.resource.data)
+        && noteId == request.auth.uid + '_z' + string(request.resource.data.zoneIndex);
+      allow update: if isVerifiedExplorer()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'zoneIndex', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidZoneNote(request.resource.data);
+      allow delete: if isVerifiedExplorer() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /regen_settings/{settingId} {
+      allow get: if isVerifiedExplorer() && settingId == 'class_focus';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && settingId == 'class_focus' && isValidClassSettings(request.resource.data);
+      allow delete: if isAdmin() && settingId == 'class_focus';
+    }
+
+    match /regen_padlet_boards/{boardId} {
+      allow get: if isVerifiedExplorer();
+      allow list: if isVerifiedExplorer() && request.query.limit != null && request.query.limit <= 100;
+      allow create: if isAdmin()
+        && request.resource.data.addedByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidPadletBoard(request.resource.data);
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['addedByUid', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidPadletBoard(request.resource.data);
+      allow delete: if isAdmin();
+    }
+  }
+}

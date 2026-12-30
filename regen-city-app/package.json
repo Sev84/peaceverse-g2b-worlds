@@ -1,0 +1,13 @@
+{
+  "name": "stemcycle-regen-city",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone PWA-ready web server for STEMCYCLE G2B REGEN 3D Synthesis Cities",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

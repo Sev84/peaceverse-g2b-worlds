@@ -1,0 +1,138 @@
+{
+  "topics": [
+    {
+      "id": "roots",
+      "month": "September",
+      "title": "Let our roots grow together",
+      "reading": "A community's roots grow stronger through shared values. Listening, sharing the chance to speak and helping a new friend join in all contribute to peace. In teamwork, everyone's ideas should be heard.",
+      "question": "When a new friend joins the group, which action is inclusive?",
+      "options": ["Giving them a chance to speak and a task to do", "Listening only to our close friends", "Making every decision for them"],
+      "mission": {
+        "product": "A shared values card and a root message for the Tree of Life",
+        "goal": "Make sure every team member's voice is heard.",
+        "steps": ["Each team member names a value they consider important for peace.", "Choose your shared value and write an example from everyday life.", "Bring your team message and the names of contributing schools together on one card."],
+        "criteria": ["Every member has contributed.", "The message is easy to read and understand.", "The image source is credited."]
+      }
+    },
+    {
+      "id": "kindness",
+      "month": "October",
+      "title": "Our identity and small acts of kindness",
+      "reading": "Kindness becomes visible through our everyday choices. Listening to a friend, making it easier for someone to ask for help and leaving respectful comments online are small but effective steps. The project logo and poster reflect our shared values.",
+      "question": "What should the message on a digital kindness card be like?",
+      "options": ["It should embarrass someone", "It should be respectful and supportive", "It should reveal private information"],
+      "mission": {
+        "product": "A kindness card and a draft of our shared project identity",
+        "goal": "Show respectful communication through a specific act of kindness.",
+        "steps": ["Choose a small act of kindness you can carry out together.", "Describe the action with a short message and an image you create yourselves.", "Improve the card using feedback from a teammate."],
+        "criteria": ["The kindness message describes a specific action.", "The language is respectful and inclusive.", "The card and its explanation are submitted together."]
+      }
+    },
+    {
+      "id": "heritage",
+      "month": "November",
+      "title": "A shared story from our heritage",
+      "reading": "Cultural heritage lives through buildings, traditions, languages and stories. When writing a shared peace story, we listen to voices from different cultures, credit our sources and bring different contributions together in one story.",
+      "question": "Which approach strengthens a shared heritage story the most?",
+      "options": ["Describing only one culture", "Hiding the sources", "Weaving contributions from different cultures together"],
+      "mission": {
+        "product": "A shared story of cultural heritage and peace",
+        "goal": "Create one shared story with contributions from different cultures.",
+        "steps": ["Each school shares one element of its heritage and its source.", "Plan the characters and plot together.", "Combine the story and support it with an image or a simple 3D element."],
+        "criteria": ["Contributions from different schools are brought together.", "Heritage information is supported by sources.", "The shared peace message is clear."]
+      }
+    },
+    {
+      "id": "rights",
+      "month": "December",
+      "title": "There is a place for every voice",
+      "reading": "Human rights are for everyone. A rights poster can communicate equality and respect through a clear message. Listening to a different opinion is part of respecting a person's rights and dignity.",
+      "question": "When is everyone's equal right to speak respected?",
+      "options": ["When every participant has a chance to speak", "When only the loudest person is heard", "When different opinions are excluded"],
+      "mission": {
+        "product": "A human rights poster and a short explanation",
+        "goal": "Explain equality and human dignity through an understandable example.",
+        "steps": ["Choose a right with your team and research what it means.", "Turn an everyday example into a poster.", "Check that everyone can understand the message."],
+        "criteria": ["The right is explained accurately.", "The example is inclusive.", "The text and images are accessible."]
+      }
+    },
+    {
+      "id": "future",
+      "month": "January–February",
+      "title": "The inclusive school of the future",
+      "reading": "An inclusive school considers different needs: accessible paths, clear signs, different languages and quiet workspaces. We check suggestions from artificial intelligence and acknowledge its use. January and February are two stages of the same shared design.",
+      "question": "What should we do with a school design suggested by artificial intelligence?",
+      "options": ["Accept every suggestion without checking it", "Check accessibility and acknowledge the contribution of artificial intelligence", "Look only at its appearance"],
+      "mission": {
+        "product": "A design or 3D model of an inclusive future school",
+        "goal": "Design a shared school that responds to different needs.",
+        "steps": ["In January, identify accessibility needs and prepare the first draft.", "In February, improve the same shared design using feedback.", "Use short labels to explain which needs the model meets and how."],
+        "criteria": ["Accessible paths and signs have been considered.", "The January draft and February improvements are documented.", "The use of artificial intelligence and the sources are explained."]
+      }
+    },
+    {
+      "id": "diversity",
+      "month": "March",
+      "title": "A garden of our differences",
+      "reading": "Diversity brings different languages, ideas and experiences to our shared work. In a mosaic, different pieces contribute to a whole. We can add image descriptions and translations where needed so that every contribution can be understood.",
+      "question": "What can we add to make a shared mosaic more accessible?",
+      "options": ["Symbols without explanations", "Text that is too small to read", "Clear image descriptions and translations"],
+      "mission": {
+        "product": "A diversity mosaic or a shared digital garden",
+        "goal": "Give different languages and cultural contributions a place in a shared whole.",
+        "steps": ["Each member explains the meaning of their contribution in a short text.", "Combine the contributions using a shared colour scheme and layout.", "Add image descriptions and any translations that are needed."],
+        "criteria": ["Every contribution is visible.", "An explanation or translation is included.", "The shared message of the whole is clear."]
+      }
+    },
+    {
+      "id": "nature",
+      "month": "April",
+      "title": "Care for nature, make room for peace",
+      "reading": "Caring for nature begins with using water carefully, reducing waste and looking after living things' habitats. When we share our Earth Day work in the virtual peace museum, we clearly explain the action we took and what we observed.",
+      "question": "Which is good project evidence of caring for nature?",
+      "options": ["An explanation of the action taken and a record of real observations", "Presenting an activity that did not happen as if it did", "Presenting an image of unknown origin as our own work"],
+      "mission": {
+        "product": "An Earth Day action card and a virtual museum exhibit",
+        "goal": "Share a real action that cares for nature, together with evidence.",
+        "steps": ["Choose an achievable action to care for nature.", "Carry out the action and document your observations.", "Bring the action, observations and source together in one exhibit."],
+        "criteria": ["The action taken and the observations are clearly distinguished.", "The evidence is explained.", "The exhibit card is easy to read."]
+      }
+    },
+    {
+      "id": "hope",
+      "month": "May",
+      "title": "Gathering hope together",
+      "reading": "A peace manifesto turns what we have learned together into a shared message. We ask for every school's views, choose promises we can put into practice and credit the contributors in the final exhibition. Evaluation helps us improve our next project.",
+      "question": "Whose contributions should be included when preparing a shared manifesto?",
+      "options": ["Only one person's", "Those of all participating teams", "Only those of the teams that finish fastest"],
+      "mission": {
+        "product": "A shared peace manifesto and a selection of works for the final exhibition",
+        "goal": "Turn the year's learning into decisions made together.",
+        "steps": ["Each team proposes one principle it has learned during the year.", "Discuss the proposals and turn them into shared promises you can put into practice.", "Check the final selection and the contributor credits together."],
+        "criteria": ["The teams have taken part in the decision.", "The promises can be put into practice.", "Sources and contributions are credited."]
+      }
+    },
+    {
+      "id": "legacy",
+      "month": "June",
+      "title": "Carrying our legacy into the future",
+      "reading": "Keeping an exhibition useful over time depends on saving files with clear names and preserving sources. The evidence archive contains completed work, dates and sources. Rechecking shared links makes access easier for visitors.",
+      "question": "Which information should be preserved in the exhibition archive?",
+      "options": ["Only the colour of the file", "Personal passwords", "The work's source, date and explanation"],
+      "mission": {
+        "product": "An evidence archive and a sustainability note",
+        "goal": "Keep completed work accessible for future visitors.",
+        "steps": ["Organise completed work by month and team name.", "Check sources, explanations and links.", "Write a suggestion for improvement for the following year."],
+        "criteria": ["Files have clear names.", "Links have been checked.", "The suggestion for improvement has been saved."]
+      }
+    }
+  ],
+  "pairs": [
+    {"term": "Empathy", "definition": "Trying to understand another person's feelings"},
+    {"term": "Cooperation", "definition": "Sharing tasks to work towards a common goal"},
+    {"term": "Diversity", "definition": "Making room for different contributions"},
+    {"term": "Responsibility", "definition": "Taking care of your assigned task and its resources"}
+  ],
+  "roles": ["Researcher", "Designer / 3D modeller", "Writer / translator", "Sources and accessibility coordinator"],
+  "badges": ["New explorer", "Peace explorer", "Collaboration leader", "Peace ambassador"]
+}

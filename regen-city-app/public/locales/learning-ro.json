@@ -1,0 +1,138 @@
+{
+  "topics": [
+    {
+      "id": "roots",
+      "month": "Septembrie",
+      "title": "Să ne creștem rădăcinile împreună",
+      "reading": "Rădăcinile unei comunități devin mai puternice prin valori comune. A asculta, a oferi tuturor ocazia de a vorbi și a ajuta un coleg nou să se alăture sunt contribuții la pace. În munca de echipă, ideile fiecăruia trebuie să fie auzite.",
+      "question": "Când un coleg nou se alătură grupului, ce comportament este incluziv?",
+      "options": ["Să îi oferim ocazia de a vorbi și o sarcină", "Să îi ascultăm doar pe prietenii apropiați", "Să luăm toate deciziile în locul lui"],
+      "mission": {
+        "product": "O fișă a valorilor comune și un mesaj pentru rădăcinile Arborelui Vieții",
+        "goal": "Să facem auzită vocea fiecărui membru al echipei.",
+        "steps": ["Fiecare membru al echipei numește o valoare pe care o consideră importantă pentru pace.", "Alegeți valoarea voastră comună și scrieți un exemplu din viața de zi cu zi.", "Reuniți pe o fișă mesajul echipei și numele școlilor care au contribuit."],
+        "criteria": ["Fiecare membru a contribuit.", "Mesajul este ușor de citit și de înțeles.", "Sursa imaginii este menționată."]
+      }
+    },
+    {
+      "id": "kindness",
+      "month": "Octombrie",
+      "title": "Identitatea noastră și micile gesturi de bunătate",
+      "reading": "Bunătatea devine vizibilă prin alegerile noastre zilnice. A asculta un coleg, a-l ajuta să ceară sprijin și a scrie comentarii respectuoase online sunt pași mici, dar eficienți. Sigla și afișul proiectului reflectă valorile noastre comune.",
+      "question": "Cum ar trebui să fie mesajul unei felicitări digitale a bunătății?",
+      "options": ["Să facă pe cineva să se simtă rușinat", "Să fie respectuos și încurajator", "Să dezvăluie informații private"],
+      "mission": {
+        "product": "O felicitare a bunătății și o schiță a identității comune a proiectului",
+        "goal": "Să ilustrăm comunicarea respectuoasă printr-un gest concret de bunătate.",
+        "steps": ["Alegeți un mic gest de bunătate pe care îl puteți realiza împreună.", "Descrieți gestul printr-un mesaj scurt și o imagine creată de voi.", "Îmbunătățiți felicitarea folosind sugestiile unui coleg de echipă."],
+        "criteria": ["Mesajul de bunătate descrie un comportament concret.", "Limbajul este respectuos și incluziv.", "Felicitarea și explicația sunt trimise împreună."]
+      }
+    },
+    {
+      "id": "heritage",
+      "month": "Noiembrie",
+      "title": "O poveste comună din patrimoniul nostru",
+      "reading": "Patrimoniul cultural trăiește prin clădiri, tradiții, limbi și povești. Când scriem o poveste comună despre pace, ascultăm vocile diferitelor culturi, menționăm sursele și reunim contribuțiile într-o singură poveste.",
+      "question": "Ce abordare îmbogățește cel mai mult o poveste comună despre patrimoniu?",
+      "options": ["Să prezentăm o singură cultură", "Să ascundem sursele", "Să împletim contribuțiile diferitelor culturi"],
+      "mission": {
+        "product": "O poveste comună despre patrimoniul cultural și pace",
+        "goal": "Să creăm o singură poveste comună prin contribuțiile diferitelor culturi.",
+        "steps": ["Fiecare școală prezintă un element de patrimoniu și sursa acestuia.", "Planificați împreună personajele și firul poveștii.", "Reuniți povestea și completați-o cu o imagine sau un element 3D simplu."],
+        "criteria": ["Contribuțiile diferitelor școli sunt reunite.", "Informațiile despre patrimoniu sunt susținute de surse.", "Mesajul comun de pace este clar."]
+      }
+    },
+    {
+      "id": "rights",
+      "month": "Decembrie",
+      "title": "Fiecare voce își are locul",
+      "reading": "Drepturile omului sunt pentru toți. Un afiș despre drepturi poate exprima egalitatea și respectul printr-un mesaj clar. A asculta o opinie diferită face parte din respectarea drepturilor și demnității unei persoane.",
+      "question": "În ce situație este respectat dreptul egal al tuturor de a vorbi?",
+      "options": ["Când fiecare participant are ocazia să vorbească", "Când este ascultat doar cel care vorbește cel mai tare", "Când opiniile diferite sunt excluse"],
+      "mission": {
+        "product": "Un afiș despre drepturile omului și o scurtă explicație",
+        "goal": "Să explicăm egalitatea și demnitatea umană printr-un exemplu ușor de înțeles.",
+        "steps": ["Alegeți un drept împreună cu echipa și cercetați ce înseamnă.", "Transformați un exemplu din viața de zi cu zi într-un afiș.", "Verificați dacă mesajul poate fi înțeles de toată lumea."],
+        "criteria": ["Dreptul este explicat corect.", "Exemplul este incluziv.", "Textul și imaginile sunt accesibile."]
+      }
+    },
+    {
+      "id": "future",
+      "month": "Ianuarie–Februarie",
+      "title": "Școala incluzivă a viitorului",
+      "reading": "O școală incluzivă ține cont de nevoi diferite: trasee fără bariere, indicatoare clare, limbi diferite și spații liniștite de lucru. Verificăm sugestiile inteligenței artificiale și menționăm utilizarea ei. Ianuarie și februarie sunt două etape ale aceluiași proiect comun.",
+      "question": "Ce ar trebui să facem cu un proiect de școală sugerat de inteligența artificială?",
+      "options": ["Să acceptăm toate sugestiile fără să le verificăm", "Să verificăm accesibilitatea și să menționăm contribuția inteligenței artificiale", "Să ne uităm doar la aspectul exterior"],
+      "mission": {
+        "product": "Un proiect sau un model 3D al unei școli incluzive a viitorului",
+        "goal": "Să proiectăm împreună o școală care răspunde unor nevoi diferite.",
+        "steps": ["În ianuarie, identificați nevoile de accesibilitate și pregătiți prima schiță.", "În februarie, îmbunătățiți același proiect comun folosind feedbackul primit.", "Explicați prin etichete scurte ce nevoi îndeplinește modelul și în ce fel."],
+        "criteria": ["Sunt luate în considerare căi de acces și indicatoare accesibile.", "Schița din ianuarie și îmbunătățirile din februarie sunt documentate.", "Utilizarea inteligenței artificiale și sursele sunt explicate."]
+      }
+    },
+    {
+      "id": "diversity",
+      "month": "Martie",
+      "title": "O grădină a diferențelor noastre",
+      "reading": "Diversitatea aduce limbi, idei și experiențe diferite în munca noastră comună. Într-un mozaic, piese diferite contribuie la un întreg. Putem adăuga descrieri ale imaginilor și, când este nevoie, traduceri, pentru ca fiecare contribuție să poată fi înțeleasă.",
+      "question": "Ce putem adăuga pentru a face mozaicul comun mai accesibil?",
+      "options": ["Simboluri fără explicații", "Texte prea mici pentru a fi citite", "Descrieri clare ale imaginilor și traduceri"],
+      "mission": {
+        "product": "Un mozaic al diversității sau o grădină digitală comună",
+        "goal": "Să oferim limbilor diferite și contribuțiilor culturale un loc într-un întreg comun.",
+        "steps": ["Fiecare membru explică sensul contribuției sale printr-un text scurt.", "Reuniți contribuțiile folosind o paletă de culori și o aranjare comune.", "Adăugați descrieri ale imaginilor și traducerile necesare."],
+        "criteria": ["Fiecare contribuție este vizibilă.", "Este inclusă o explicație sau o traducere.", "Mesajul comun al întregului este clar."]
+      }
+    },
+    {
+      "id": "nature",
+      "month": "Aprilie",
+      "title": "Grijă pentru natură, loc pentru pace",
+      "reading": "Grija pentru natură începe cu folosirea atentă a apei, reducerea deșeurilor și protejarea habitatelor viețuitoarelor. Când împărtășim activitățile noastre de Ziua Pământului în muzeul virtual al păcii, explicăm clar ce acțiune am realizat și ce am observat.",
+      "question": "Care este o dovadă bună, în cadrul proiectului, a grijii pentru natură?",
+      "options": ["O explicație a acțiunii realizate și o înregistrare a observațiilor reale", "Prezentarea unei activități care nu a avut loc ca și cum ar fi fost realizată", "Prezentarea unei imagini cu sursă necunoscută drept propria noastră lucrare"],
+      "mission": {
+        "product": "O fișă de acțiune pentru Ziua Pământului și un exponat pentru muzeul virtual",
+        "goal": "Să prezentăm o acțiune reală de îngrijire a naturii, însoțită de dovezi.",
+        "steps": ["Alegeți o acțiune de îngrijire a naturii pe care o puteți realiza.", "Realizați acțiunea și documentați observațiile.", "Reuniți acțiunea, observațiile și sursa într-un singur exponat."],
+        "criteria": ["Acțiunea realizată și observațiile sunt clar diferențiate.", "Dovezile sunt explicate.", "Fișa exponatului este ușor de citit."]
+      }
+    },
+    {
+      "id": "hope",
+      "month": "Mai",
+      "title": "Adunăm speranța împreună",
+      "reading": "Un manifest al păcii transformă ceea ce am învățat împreună într-un mesaj comun. Cerem părerile fiecărei școli, alegem promisiuni pe care le putem pune în practică și menționăm autorii contribuțiilor în expoziția finală. Evaluarea ne ajută să îmbunătățim următoarea activitate.",
+      "question": "Ale cui contribuții ar trebui incluse când pregătim un manifest comun?",
+      "options": ["Doar ale unei singure persoane", "Ale tuturor echipelor participante", "Doar ale celor care termină cel mai repede"],
+      "mission": {
+        "product": "Un manifest comun al păcii și o selecție de lucrări pentru expoziția finală",
+        "goal": "Să transformăm ce am învățat în timpul anului în decizii luate împreună.",
+        "steps": ["Fiecare echipă propune un principiu învățat pe parcursul anului.", "Discutați propunerile și transformați-le în promisiuni comune care pot fi puse în practică.", "Verificați împreună selecția finală și numele celor care au contribuit."],
+        "criteria": ["Echipele au participat la luarea deciziei.", "Promisiunile pot fi puse în practică.", "Sursele și contribuțiile sunt menționate."]
+      }
+    },
+    {
+      "id": "legacy",
+      "month": "Iunie",
+      "title": "Ducem moștenirea noastră în viitor",
+      "reading": "Utilitatea unei expoziții pe termen lung depinde de salvarea fișierelor cu nume clare și de păstrarea surselor. Arhiva de dovezi conține lucrările finalizate, datele și sursele acestora. Reverificarea linkurilor distribuite facilitează accesul vizitatorilor.",
+      "question": "Ce informații trebuie păstrate în arhiva expoziției?",
+      "options": ["Doar culoarea fișierului", "Parole personale", "Sursa, data și explicația lucrării"],
+      "mission": {
+        "product": "O arhivă de dovezi și o notă de sustenabilitate",
+        "goal": "Să păstrăm lucrările finalizate accesibile pentru viitorii vizitatori.",
+        "steps": ["Organizați lucrările finalizate după lună și numele echipei.", "Verificați sursele, explicațiile și linkurile.", "Scrieți o sugestie de îmbunătățire pentru anul următor."],
+        "criteria": ["Fișierele au nume clare.", "Linkurile au fost verificate.", "Sugestia de îmbunătățire a fost salvată."]
+      }
+    }
+  ],
+  "pairs": [
+    {"term": "Empatie", "definition": "A încerca să înțelegi sentimentele altei persoane"},
+    {"term": "Cooperare", "definition": "A împărți sarcinile pentru un scop comun"},
+    {"term": "Diversitate", "definition": "A face loc unor contribuții diferite"},
+    {"term": "Responsabilitate", "definition": "A avea grijă de sarcina primită și de resursele ei"}
+  ],
+  "roles": ["Cercetător", "Designer / creator de modele 3D", "Autor / traducător", "Responsabil cu sursele și accesibilitatea"],
+  "badges": ["Explorator nou", "Explorator al păcii", "Promotor al cooperării", "Ambasador al păcii"]
+}

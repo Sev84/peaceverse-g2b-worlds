@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "RegenExplorer": {
+      "title": "RegenExplorer",
+      "description": "Signed-in student or teacher explorer profile, school, handle, visit count, and 7-zone progress backed up to Firestore (no email/PII stored; safe for authenticated live presence, visitor log, and ranking).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "explorerCode": { "type": "string", "pattern": "^REGEN-(TR|RO|UA|INT)-[0-9]{4}$", "maxLength": 16 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "firstNameInitial": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "school": {
+          "type": "string",
+          "enum": [
+            "İstanbul TOKİ Kayaşehir Mesleki ve Teknik Anadolu Lisesi",
+            "İstanbul Silivri Yusuf Sarıbekir Mesleki ve Teknik Anadolu Lisesi",
+            "Samsun Canik Borsa İstanbul Anadolu Lisesi",
+            "Türkiye STEMCYCLE Partner Vocational / High School",
+            "Liceul Teoretic “Aurel Vlaicu”",
+            "Romania STEMCYCLE Partner School",
+            "Ripky Lyceum of the Ripky Settlement Council",
+            "Guest / International Partner School"
+          ]
+        },
+        "country": { "type": "string", "enum": ["TR", "RO", "UA", "INT"] },
+        "role": { "type": "string", "enum": ["detective", "engineer", "designer", "architect"] },
+        "avatarId": { "type": "string", "enum": ["drop", "sprout", "sensor", "cycle", "rain", "builder", "scientist", "guardian"] },
+        "language": { "type": "string", "enum": ["en", "tr", "ro", "uk"] },
+        "readZones": { "type": "array", "maxItems": 7 },
+        "solvedZones": { "type": "array", "maxItems": 7 },
+        "visitedZones": { "type": "array", "maxItems": 7 },
+        "checklistItems": { "type": "array", "maxItems": 21 },
+        "capturedStepsCount": { "type": "integer", "minimum": 0, "maximum": 9 },
+        "score": { "type": "integer", "minimum": 0, "maximum": 280 },
+        "visits": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "explorerCode",
+        "nickname",
+        "firstNameInitial",
+        "username",
+        "school",
+        "country",
+        "role",
+        "avatarId",
+        "language",
+        "readZones",
+        "solvedZones",
+        "visitedZones",
+        "checklistItems",
+        "capturedStepsCount",
+        "score",
+        "visits",
+        "createdAt",
+        "lastSeenAt",
+        "updatedAt"
+      ]
+    },
+    "RegenZoneNote": {
+      "title": "RegenZoneNote",
+      "description": "Private per-user team draft note for one of the 7 REGEN learning zones.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "zoneIndex": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "note": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "zoneIndex", "note", "createdAt", "updatedAt"]
+    },
+    "RegenClassSettings": {
+      "title": "RegenClassSettings",
+      "description": "Coordinator-managed active class focus zone and short announcement.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "enum": ["class_focus"] },
+        "activeZoneIndex": { "type": "integer", "minimum": -1, "maximum": 6 },
+        "classNotice": { "type": "string", "maxLength": 180 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "activeZoneIndex", "classNotice", "updatedByUid", "updatedAt"]
+    },
+    "RegenPadletBoard": {
+      "title": "RegenPadletBoard",
+      "description": "Coordinator-added Padlet board link for continuous live board updates without redeploying.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "boardUrl": { "type": "string", "maxLength": 300, "pattern": "^https://padlet[.]com/[a-zA-Z0-9_./?=&%#-]+$" },
+        "embedUrl": { "type": "string", "maxLength": 120, "pattern": "^https://padlet[.]com/embed/[a-zA-Z0-9_-]+$" },
+        "monthTag": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "addedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "boardUrl", "embedUrl", "monthTag", "addedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/regen_explorers/{userId}": {
+      "schema": "RegenExplorer",
+      "description": "Owner-managed (create/update/delete) non-PII REGEN explorer profile with immutable uid/explorerCode/country/createdAt, school-to-country validation, server-verified score and visit count (30s cooldown on increment); get allowed for owner or verified non-anonymous users, list allowed for verified non-anonymous users with rule-enforced limit <= 200."
+    },
+    "/regen_zone_notes/{noteId}": {
+      "schema": "RegenZoneNote",
+      "description": "Private zone draft notes with deterministic IDs ({uid}_z{0..6}), strictly scoped to verified ownerId for get/list/create/update/delete."
+    },
+    "/regen_settings/{settingId}": {
+      "schema": "RegenClassSettings",
+      "description": "Single class_focus document created/updated/deleted only by verified coordinator and readable by verified non-anonymous signed-in users."
+    },
+    "/regen_padlet_boards/{boardId}": {
+      "schema": "RegenPadletBoard",
+      "description": "Dynamic Padlet boards created/updated/deleted only by verified coordinator and readable by verified non-anonymous signed-in users (list limit <= 100)."
+    }
+  }
+}
