@@ -219,7 +219,7 @@ export const TREE_BRANCHES = [
   },
   {
     id: 'feb-2027',
-    coverImage: '/media/covers/cover-results.jpg',
+    coverImage: '/media/covers/cover-results-v54.jpg',
     order: 6,
     monthKey: '2027-02',
     pillar: 'icebreaker',
@@ -737,7 +737,7 @@ export const PORTAL_PRODUCTS = [
     school: 'TOKİ Kayaşehir MTAL · İstanbul, Türkiye',
     credit: 'Sevgi Bayram / TOKİ Kayaşehir MTAL',
     date: '2026-09-20',
-    image: '/media/peaceverse-poster.jpg?v=53',
+    image: '/media/peaceverse-poster-v54.jpg',
     sourceUrl: 'https://padlet.com/therebuildingthetreeoflife/4-september-2026-plant-the-roots-peaceverse-workline-activit-s023hr40tkezz3c32dvd',
     extraUrl: '',
     audioSrc: '/media/narration/PEACE_01_Roots_TR_EN.mp3'

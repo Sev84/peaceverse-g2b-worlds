@@ -566,7 +566,7 @@ function openEntryDemoModal() {
           <button class="close-btn" id="entry-demo-close" aria-label="${esc(d.close)}">×</button>
         </div>
         <div class="demo-video-wrap">
-          <video id="entry-demo-video" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4?v=52"></video>
+          <video id="entry-demo-video" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results-v54.jpg" src="/media/peaceverse-demo.mp4?v=52"></video>
         </div>
         ${renderHowStepsHtml(d)}
         <div class="btn-row" style="justify-content:center;margin-top:14px">
@@ -756,7 +756,7 @@ function renderChrome() {
     const prevNavScroll = topbar.querySelector('#nav-pills')?.scrollLeft || 0;
     topbar.innerHTML = `
       <div class="brand">
-        <img class="brand-logo" src="/media/project-logo.jpg?v=53" alt="PEACEVERSE" />
+        <img class="brand-logo" src="/media/project-logo-v54.jpg" alt="PEACEVERSE" />
         <div class="brand-text">
           <strong>${esc(d.brandTitle)}</strong>
           <small>${esc(LT.motto)}</small>
@@ -1042,10 +1042,10 @@ function renderEntryOverlay() {
         <button class="entry-x" id="entry-x" title="${esc(T.exitEntry)}" aria-label="${esc(T.exitEntry)}">×</button>
         <div class="entry-visual-col">
           <div class="poster-portal" id="poster-zoom-trigger">
-            <img class="poster-img" src="/media/peaceverse-poster.jpg?v=53" alt="PEACEVERSE winning poster" />
+            <img class="poster-img" src="/media/peaceverse-poster-v54.jpg" alt="PEACEVERSE winning poster" />
           </div>
           <div class="entry-brand">
-            <img class="crest" src="/media/project-logo.jpg?v=53" alt="PEACEVERSE logo" />
+            <img class="crest" src="/media/project-logo-v54.jpg" alt="PEACEVERSE logo" />
             <div>
               <p class="entry-motto">${esc(T.motto)}</p>
               <h1>${esc(d.enterTitle)}</h1>
@@ -1444,7 +1444,7 @@ function renderDrawer() {
     sub = 'PEACEVERSE · European School Education Platform';
     const links = state.portalData.links;
     body = `
-      <img src="/media/covers/cover-results.jpg" alt="PEACEVERSE TwinSpace Banner" style="width:100%;max-height:220px;object-fit:cover;border-radius:16px;border:1px solid var(--border);margin-bottom:14px" />
+      <img src="/media/covers/cover-results-v54.jpg" alt="PEACEVERSE TwinSpace Banner" style="width:100%;max-height:220px;object-fit:cover;border-radius:16px;border:1px solid var(--border);margin-bottom:14px" />
       <p class="safety-box" style="margin-bottom:14px">🇪🇺 ${esc(d.etwinningGateBody)}</p>
       <div class="grid-2">
         <a class="card" href="${esc(links.twinspacePortal)}" target="_blank" rel="noopener noreferrer"><h3>🌳 ${esc(d.openPortalPage)}</h3><p>interactive-tree-life-portal ↗</p></a>
@@ -1625,7 +1625,7 @@ function renderDrawer() {
     sub = d.demoSub;
     body = `
       <div class="demo-video-wrap">
-        <video id="demo-video-player" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results.jpg" src="/media/peaceverse-demo.mp4?v=52"></video>
+        <video id="demo-video-player" controls autoplay playsinline preload="metadata" poster="/media/covers/cover-results-v54.jpg" src="/media/peaceverse-demo.mp4?v=52"></video>
       </div>
       ${renderHowStepsHtml(d)}
       <div class="btn-row" style="justify-content:center;margin-top:14px">
