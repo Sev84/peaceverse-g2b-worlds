@@ -45,8 +45,13 @@ import {
   clearCapturedShots,
   captureStepFromViewer,
   buildProgressPoster,
-  buildScoreCard
+  buildScoreCard,
+  formatDateTimeStamp
 } from './regen-poster-card.mjs';
+import {
+  renderWorldMapSvg,
+  hubKeyFor
+} from './regen-world-map.mjs';
 
 const c=content[language]||content.en;
 const ui=UI[language]||UI.en;
@@ -1049,6 +1054,7 @@ function buildCommunitySnapshot(){
     online,
     onlineCount:online.length,
     zoneCounts,
+    worldMap:serverStats?.worldMap||{},
     visitors,
     explorersRank,
     schoolRank,
@@ -1086,6 +1092,7 @@ function updateOnlinePills(){
   const scb=$('sidebar-community-button');
   if(scb)scb.textContent='🏆 '+LIVE_LABELS.rankBtn+' & '+LIVE_LABELS.colVisits;
   renderEntryLiveMap();
+  renderEntryWorldMap();
   renderWorldLiveTelemetry(false);
   renderWorldLiveMinimap();
 }
@@ -1143,7 +1150,945 @@ let stemCatalog=null;
 let metadataZones=FALLBACK_ZONES.map(z=>({...z}));
 let playerPose={x:0,z:-33.8,yaw:0,nearestIndex:2,nearestDistance:24.8};
 let activeStepIndex=0;
+
+// === v13 Real-Time Collaborative Multiplayer, Rentable 2× Plots, Chat, World Map & Dated Finale ===
+const COLLAB_WALLET_KEY='stemcycle-regen-collab-v1';
+const WELCOME_ECO_GRANT=20;
+function loadCollabWallet(){
+  try{
+    const d=JSON.parse(localStorage.getItem(COLLAB_WALLET_KEY)||'{}');
+    return {
+      bonusScore:Math.max(0,Number(d.bonusScore)||0),
+      spentRent:Math.max(0,Number(d.spentRent)||0),
+      rentedPlotId:String(d.rentedPlotId||''),
+      placedCount:Math.max(0,Number(d.placedCount)||0),
+      suggestionsCount:Math.max(0,Number(d.suggestionsCount)||0)
+    };
+  }catch{
+    return {bonusScore:0,spentRent:0,rentedPlotId:'',placedCount:0,suggestionsCount:0};
+  }
+}
+function saveCollabWallet(){
+  try{localStorage.setItem(COLLAB_WALLET_KEY,JSON.stringify(collabWallet));}catch{}
+}
+let collabWallet=loadCollabWallet();
+function getAvailableRentPoints(){
+  const p=computeProgress(state,language);
+  return Math.max(0,WELCOME_ECO_GRANT+p.score+collabWallet.bonusScore-collabWallet.spentRent);
+}
+
+const ECO_MODELS=[
+  {id:'solar_tree',icon:'☀️',label:{en:'Solar Tree',tr:'Güneş Ağacı',ro:'Arbore Solar',uk:'Сонячне дерево'}},
+  {id:'rain_collector',icon:'💧',label:{en:'Rain Tank',tr:'Yağmur Deposu',ro:'Rezervor Ploaie',uk:'Бак дощової води'}},
+  {id:'wind_turbine',icon:'🌬️',label:{en:'Wind Turbine',tr:'Rüzgâr Türbini',ro:'Turbină Eoliană',uk:'Вітротурбіна'}},
+  {id:'green_bench',icon:'🪴',label:{en:'Green Bench',tr:'Yeşil Bank',ro:'Bancă Verde',uk:'Зелена лава'}},
+  {id:'water_sensor',icon:'📡',label:{en:'Water Sensor',tr:'Su Sensörü',ro:'Senzor Apă',uk:'Датчик води'}},
+  {id:'eco_gazebo',icon:'🏡',label:{en:'Eco Gazebo',tr:'Eko Çardak',ro:'Foișor Eco',uk:'Еко-альтанка'}},
+  {id:'recycle_hub',icon:'♻️',label:{en:'Recycle Hub',tr:'Geri Dönüşüm',ro:'Centru Reciclare',uk:'Сортування'}},
+  {id:'idea_board',icon:'💡',label:{en:'Idea Board',tr:'Öneri Panosu',ro:'Panou Idei',uk:'Дошка ідей'}}
+];
+const ACTIVITY_TYPES=[
+  {id:'water_lab',label:{en:'Water Lab',tr:'Su Atölyesi',ro:'Lab Apă',uk:'Водна лаб.'}},
+  {id:'rain_garden',label:{en:'Rain Garden',tr:'Yağmur Bahçesi',ro:'Grădină Ploaie',uk:'Дощовий сад'}},
+  {id:'solar_hub',label:{en:'Solar Hub',tr:'Güneş Merkezi',ro:'Hub Solar',uk:'Сонячний хаб'}},
+  {id:'eco_expo',label:{en:'Eco Expo',tr:'Eko Sergi',ro:'Expo Eco',uk:'Еко-виставка'}},
+  {id:'team_workshop',label:{en:'Team Workshop',tr:'Ekip Çalışması',ro:'Atelier Echipă',uk:'Командний воркшоп'}}
+];
+
+const COLLAB_LABELS={
+  en:{
+    ctrlPlots:'🏗️ Plots (2×)',ctrlChat:'💬 Chat',
+    worldStripTitle:'Live World Map · Where Am I? (Me & Partners)',
+    worldStripSub:'Online partner schools and explorers — your location appears marked as “Me”.',
+    planTab:'🏙️ Plan',worldTab:'🌍 World',
+    modalTitle:'Collaborative City · Rent Activity Plots & Build (2× Points)',
+    tabPlots:'🏷️ Activity Plots (2×)',tabBuild:'🏗️ Place Model',tabSuggest:'💡 Suggestions',
+    availPts:'Available to spend',bonusEarned:'2× Bonus',welcomeGrant:'(+20 ✦ Eco-Grant included)',
+    freePlot:'Available',rentedByYou:'Yours · 2× ACTIVE',rentedByOther:'Rented',
+    actTitlePh:'Activity title (e.g. Smart Rain Lab)',rentBtn:'🏷️ Rent & Activate 2×',
+    goPlotBtn:'📍 Go to Plot',buildHereBtn:'🏗️ Build Here (2×)',releaseBtn:'Release',
+    rentOk:'Plot rented! Placing models & suggestions here awards 2× DOUBLE POINTS!',
+    rentErrPts:'Not enough points yet. Complete a mission to earn more points!',
+    rentErrTaken:'This plot is currently rented by another explorer.',
+    chooseModel:'Choose an eco-model to place live in 3D:',
+    targetLabel:'Placement target',currentPos:'Current 3D position (+15 ✦)',
+    plotTarget2x:'Rented plot · 2× DOUBLE (+30 ✦)',
+    suggInputPh:'Optional suggestion/note attached to your model…',
+    placeBtn:'🚀 Place Live for Everyone',
+    placedOk:'Placed live! Everyone sees it now',
+    liveObjects:'Live Models in City',delBtn:'Remove',noObjects:'No models placed yet — place the first one!',
+    suggPh:'Share a water or green-city suggestion for partners…',
+    suggSend:'💡 Post Suggestion',suggOk:'Suggestion shared live!',
+    suggEmpty:'No suggestions yet — share your idea!',
+    chatTitle:'Live Collaborative Chat',chatPh:'Write a safe message (no email/links)…',
+    chatSend:'Send',chatOnline:'online',chatEmpty:'Say hello to explorers from TR / RO / UA!',
+    quick1:'Hello team! 👋',quick2:'Check my 2× plot! 🏗️',quick3:'Nice eco-model! 🌱',quick4:'Great rain idea! 💧',
+    chatCooldown:'Please wait a second before sending again.',
+    peerClicked:'Explorer nearby',placedClicked:'Eco-model by'
+  },
+  tr:{
+    ctrlPlots:'🏗️ Alanlar (2×)',ctrlChat:'💬 Sohbet',
+    worldStripTitle:'Canlı Dünya Haritası · Ben Neredeyim? (Ortak Okullar)',
+    worldStripSub:'Türkiye, Romanya ve Ukrayna’dan canlı kâşifler — konumun “Ben” olarak işaretlenir.',
+    planTab:'🏙️ Plan',worldTab:'🌍 Dünya',
+    modalTitle:'Ortak Şehir · Etkinlik Alanı Kirala & Model Koy (2× Puan)',
+    tabPlots:'🏷️ Etkinlik Alanları (2×)',tabBuild:'🏗️ Model Yerleştir',tabSuggest:'💡 Öneriler',
+    availPts:'Harcanabilir Puan',bonusEarned:'2× Bonus',welcomeGrant:'(+20 ✦ Hoş Geldin Puanı dahil)',
+    freePlot:'Boş / Kiralanabilir',rentedByYou:'Senin Alanın · 2× AKTİF',rentedByOther:'Kiralı',
+    actTitlePh:'Etkinlik adı (örn. Akıllı Yağmur Atölyesi)',rentBtn:'🏷️ Kirala & 2× Puan Başlat',
+    goPlotBtn:'📍 Alana Git',buildHereBtn:'🏗️ Buraya Model Koy (2×)',releaseBtn:'Bırak',
+    rentOk:'Alan kiralandı! Buraya koyacağın model ve öneriler 2× DOUBLE PUAN kazandırır!',
+    rentErrPts:'Yeterli puan yok. Bir görev tamamlayarak hemen puan kazan!',
+    rentErrTaken:'Bu alan şu anda başka bir kâşif tarafından kiralı.',
+    chooseModel:'3B şehirde canlı görünecek eko-modeli seç:',
+    targetLabel:'Yerleştirme hedefi',currentPos:'Bulunduğum 3B nokta (+15 ✦)',
+    plotTarget2x:'Kiralı alan · 2× DOUBLE (+30 ✦)',
+    suggInputPh:'Modeline iliştirilecek kısa öneri/not (isteğe bağlı)…',
+    placeBtn:'🚀 Herkes İçin Canlı Yerleştir',
+    placedOk:'Canlı yerleştirildi! Herkes eş zamanlı görüyor',
+    liveObjects:'Şehirdeki Canlı Modeller',delBtn:'Sil',noObjects:'Henüz model yok — ilkini sen koy!',
+    suggPh:'Ortak okullar için su / yeşil şehir önerini yaz…',
+    suggSend:'💡 Öneri Gönder',suggOk:'Önerin canlı paylaşıldı!',
+    suggEmpty:'Henüz öneri yok — ilk fikrini yaz!',
+    chatTitle:'Eş Zamanlı Sohbet',chatPh:'Güvenli mesaj yaz (e-posta/link yok)…',
+    chatSend:'Gönder',chatOnline:'çevrimiçi',chatEmpty:'TR / RO / UA kâşiflerine merhaba de!',
+    quick1:'Merhaba ekip! 👋',quick2:'2× alanıma bakın! 🏗️',quick3:'Harika eko-model! 🌱',quick4:'Süper yağmur fikri! 💧',
+    chatCooldown:'Yeni mesaj için 1 saniye bekle.',
+    peerClicked:'Yakındaki kâşif',placedClicked:'Eko-model:'
+  },
+  ro:{
+    ctrlPlots:'🏗️ Parcele (2×)',ctrlChat:'💬 Chat',
+    worldStripTitle:'Harta Lumii Live · Unde sunt Eu? (Școli Partenere)',
+    worldStripSub:'Exploratori live din TR / RO / UA — poziția ta apare marcată „Eu”.',
+    planTab:'🏙️ Plan',worldTab:'🌍 Lume',
+    modalTitle:'Oraș Colaborativ · Închiriază Parcele & Construiește (2× Puncte)',
+    tabPlots:'🏷️ Parcele (2×)',tabBuild:'🏗️ Plasează Model',tabSuggest:'💡 Sugestii',
+    availPts:'Puncte disponibile',bonusEarned:'Bonus 2×',welcomeGrant:'(+20 ✦ Bonus bun venit)',
+    freePlot:'Liberă',rentedByYou:'A ta · 2× ACTIV',rentedByOther:'Închiriată',
+    actTitlePh:'Titlu activitate (ex. Lab Ploaie)',rentBtn:'🏷️ Închiriază & Activează 2×',
+    goPlotBtn:'📍 Mergi la parcelă',buildHereBtn:'🏗️ Construiește aici (2×)',releaseBtn:'Eliberează',
+    rentOk:'Parcelă închiriată! Modelele și sugestiile aici primesc 2× PUNCTE!',
+    rentErrPts:'Nu ai destule puncte. Finalizează o misiune!',
+    rentErrTaken:'Această parcelă este deja închiriată.',
+    chooseModel:'Alege un eco-model 3D live:',
+    targetLabel:'Ținta plasării',currentPos:'Poziția curentă 3D (+15 ✦)',
+    plotTarget2x:'Parcelă închiriată · 2× (+30 ✦)',
+    suggInputPh:'Sugestie scurtă opțională…',
+    placeBtn:'🚀 Plasează Live pentru Toți',
+    placedOk:'Plasat live! Toți îl văd acum',
+    liveObjects:'Modele Live în Oraș',delBtn:'Șterge',noObjects:'Încă nu există modele!',
+    suggPh:'Trimite o idee eco pentru parteneri…',
+    suggSend:'💡 Trimite sugestie',suggOk:'Sugestie publicată live!',
+    suggEmpty:'Încă nu există sugestii!',
+    chatTitle:'Chat Live Colaborativ',chatPh:'Scrie un mesaj sigur…',
+    chatSend:'Trimite',chatOnline:'online',chatEmpty:'Salută exploratorii din TR / RO / UA!',
+    quick1:'Salut echipă! 👋',quick2:'Vedeți parcela mea 2×! 🏗️',quick3:'Model eco super! 🌱',quick4:'Idee grozavă! 💧',
+    chatCooldown:'Așteaptă o secundă.',
+    peerClicked:'Explorator aproape',placedClicked:'Eco-model de'
+  },
+  uk:{
+    ctrlPlots:'🏗️ Ділянки (2×)',ctrlChat:'💬 Чат',
+    worldStripTitle:'Жива карта світу · Де Я? (Школи-партнери)',
+    worldStripSub:'Дослідники онлайн з TR / RO / UA — твоя позиція позначена як «Я».',
+    planTab:'🏙️ План',worldTab:'🌍 Світ',
+    modalTitle:'Спільне місто · Оренда ділянок і 3D-моделі (2× бали)',
+    tabPlots:'🏷️ Ділянки (2×)',tabBuild:'🏗️ Розмістити модель',tabSuggest:'💡 Пропозиції',
+    availPts:'Доступно балів',bonusEarned:'2× Бонус',welcomeGrant:'(+20 ✦ вітальний грант)',
+    freePlot:'Вільна',rentedByYou:'Твоя · 2× АКТИВНО',rentedByOther:'Орендовано',
+    actTitlePh:'Назва активності (напр. Лаб. дощу)',rentBtn:'🏷️ Орендувати й активувати 2×',
+    goPlotBtn:'📍 Перейти до ділянки',buildHereBtn:'🏗️ Побудувати тут (2×)',releaseBtn:'Звільнити',
+    rentOk:'Ділянку орендовано! Моделі та пропозиції тут дають 2× БАЛИ!',
+    rentErrPts:'Недостатньо балів. Виконай місію!',
+    rentErrTaken:'Ця ділянка вже орендована іншим учасником.',
+    chooseModel:'Обери еко-модель для 3D-міста:',
+    targetLabel:'Місце розміщення',currentPos:'Поточна 3D-позиція (+15 ✦)',
+    plotTarget2x:'Орендована ділянка · 2× (+30 ✦)',
+    suggInputPh:'Коротка пропозиція до моделі (необов’язково)…',
+    placeBtn:'🚀 Розмістити для всіх',
+    placedOk:'Розміщено наживо!',
+    liveObjects:'Живі моделі в місті',delBtn:'Видалити',noObjects:'Ще немає моделей!',
+    suggPh:'Поділися еко-ідеєю з партнерами…',
+    suggSend:'💡 Надіслати ідею',suggOk:'Ідею опубліковано!',
+    suggEmpty:'Ще немає пропозицій!',
+    chatTitle:'Живий чат дослідників',chatPh:'Напиши безпечне повідомлення…',
+    chatSend:'Надіслати',chatOnline:'онлайн',chatEmpty:'Привітайся з командами TR / RO / UA!',
+    quick1:'Привіт команді! 👋',quick2:'Дивіться мою ділянку 2×! 🏗️',quick3:'Чудова еко-модель! 🌱',quick4:'Класна ідея про воду! 💧',
+    chatCooldown:'Зачекай секунду.',
+    peerClicked:'Дослідник поруч',placedClicked:'Еко-модель від'
+  }
+}[language]||{};
+
+const FINALE_LABELS={
+  en:{
+    tabFinale:'🎯 4-Step January Guide',
+    step1Title:'1. Capture Screenshots for All 7 Districts (01–07)',
+    step1Sub:'After finishing each district, save its screenshot so it appears on both your dated Score Card & Experience Poster.',
+    shotDone:'Captured',shotTodo:'Capture now',
+    step2Title:'2. Build Dated Score Card (with District Screenshots)',
+    step2Sub:'Generates a 1600×1080 PNG containing your date stamp, 01–07 progress, 2× plot bonus, water/CO₂e, and captured frames.',
+    step3Title:'3. Build Dated Experience Poster (3×3)',
+    step3Sub:'Generates a 1240×1754 JPG poster with DD.MM.YYYY · HH:mm date stamps on every frame.',
+    step4Title:'4. Share Dated Post on January Padlet',
+    step4Sub:'Copy the dated caption below, attach your downloaded Score Card PNG & Poster JPG, and open the Padlet board.',
+    copyBtn:'📋 Copy Dated Caption',copied:'Dated caption copied!',
+    openJanBtn:'↗ Open January Padlet Board',
+    fallbackNote:'Note: showing latest verified board until Coordinator adds the dedicated January 2027 Padlet link in ⚙ Admin.',
+    zoneShotPrompt:'📸 Take District Screenshot'
+  },
+  tr:{
+    tabFinale:'🎯 4 Adımlı Ocak Rehberi',
+    step1Title:'1. Her 7 Alanın Ekran Görüntüsünü Al (01–07)',
+    step1Sub:'Her alandaki görevler bittikten sonra o alanın ekran görüntüsünü al; tarihli puan kartı ve posterine otomatik eklensin.',
+    shotDone:'Alındı',shotTodo:'Şimdi çek',
+    step2Title:'2. Tarihli Puan Kartını Oluştur (Ekran Görüntülü)',
+    step2Sub:'Tarih-saat damgalı 1600×1080 PNG kartta puanın, 2× bonusun, su/CO₂e etkin ve yakaladığın ekran görüntüleri yer alır.',
+    step3Title:'3. Tarihli Deneyim Posterini Oluştur (3×3)',
+    step3Sub:'Her karede GG.AA.YYYY · SS:DD tarih damgası bulunan 1240×1754 JPG poster hazırlar.',
+    step4Title:'4. Ocak Ayı Padlet’inde Tarihli Paylaş',
+    step4Sub:'Aşağıdaki tarihli açıklamayı kopyala, indirdiğin Puan Kartı PNG ve Poster JPG dosyalarını Padlet’e ekle.',
+    copyBtn:'📋 Tarihli Açıklamayı Kopyala',copied:'Tarihli açıklama kopyalandı!',
+    openJanBtn:'↗ Ocak Ayı Padlet Panosunu Aç',
+    fallbackNote:'Not: Koordinatör ⚙ Yönetici panelinden Ocak 2027 Padlet linkini ekleyene kadar en güncel doğrulanmış pano açılır.',
+    zoneShotPrompt:'📸 Alanın Ekran Görüntüsünü Al'
+  },
+  ro:{
+    tabFinale:'🎯 Ghid Ianuarie (4 Pași)',
+    step1Title:'1. Fă Capturi pentru Cele 7 Zone (01–07)',
+    step1Sub:'După fiecare zonă, salvează captura — apare automat pe Fișa de Punctaj și pe Posterul datat.',
+    shotDone:'Salvat',shotTodo:'Capturează',
+    step2Title:'2. Creează Fișa de Punctaj Datată',
+    step2Sub:'PNG 1600×1080 cu data, progres 01–07, bonus 2×, apă/CO₂e și capturile tale.',
+    step3Title:'3. Creează Posterul de Experiență Datat (3×3)',
+    step3Sub:'JPG 1240×1754 cu marcaj de dată și oră sub fiecare cadru.',
+    step4Title:'4. Distribuie Datat pe Padlet Ianuarie',
+    step4Sub:'Copiază descrierea datată și încarcă Fișa PNG + Posterul JPG pe Padlet.',
+    copyBtn:'📋 Copiază Descrierea Datată',copied:'Descrierea a fost copiată!',
+    openJanBtn:'↗ Deschide Padlet Ianuarie',
+    fallbackNote:'Notă: se deschide cel mai recent panou verificat până la adăugarea linkului Ianuarie 2027 din ⚙ Admin.',
+    zoneShotPrompt:'📸 Capturează Zona'
+  },
+  uk:{
+    tabFinale:'🎯 Січневий гід (4 кроки)',
+    step1Title:'1. Збережи скріншоти всіх 7 зон (01–07)',
+    step1Sub:'Після завершення кожної зони зроби скріншот для датованої картки балів і постера.',
+    shotDone:'Готово',shotTodo:'Зняти',
+    step2Title:'2. Створи датовану картку балів',
+    step2Sub:'PNG 1600×1080 із датою, балами 2×, водою/CO₂e та скріншотами.',
+    step3Title:'3. Створи датований постер досвіду (3×3)',
+    step3Sub:'JPG 1240×1754 з датою й часом під кожним кадром.',
+    step4Title:'4. Опублікуй у січневому Padlet з датою',
+    step4Sub:'Скопіюй текст з датою та прикріпи картку PNG і постер JPG на Padlet.',
+    copyBtn:'📋 Скопіювати текст із датою',copied:'Текст скопійовано!',
+    openJanBtn:'↗ Відкрити січневий Padlet',
+    fallbackNote:'Примітка: відкривається остання перевірена дошка, доки координатор не додасть посилання січня 2027 у ⚙ Admin.',
+    zoneShotPrompt:'📸 Скріншот цієї зони'
+  }
+}[language]||{};
+
+let collabState={selfId:'',peers:[],plots:[],objects:[],suggestions:[],chat:[],worldMap:{}};
+let minimapMode='plan';
+let chatDockOpen=false;
+let chatUnread=0;
+let lastChatIdSeen='';
+let lastPoseSentAt=0;
+let lastPoseKeySent='';
+let collabEventSource=null;
+let collabPollTimer=null;
+let collabSelectedModel='solar_tree';
+
+function getJanuaryPadletBoard(){
+  const all=getAllPadletBoards();
+  const jan=all.find(b=>/2027-01|\bjan(uary)?\b|\bocak\b/i.test(`${b.monthTag||''} ${b.label?.en||''} ${b.label?.tr||''}`));
+  return {board:jan||findPadletBoard('dec2026'),isDedicatedJan:Boolean(jan)};
+}
+
+function getOwnRentedPlot(){
+  if(!collabState.plots?.length)return null;
+  return collabState.plots.find(p=>p.rented&&(
+    (collabState.selfId&&p.lease?.ownerId===collabState.selfId)||
+    (collabWallet.rentedPlotId&&p.id===collabWallet.rentedPlotId)
+  ))||null;
+}
+
+function syncCollabToViewer(){
+  if(!viewer)return;
+  viewer.syncPlots?.(collabState.plots||[],collabState.selfId);
+  viewer.syncPlacedObjects?.(collabState.objects||[]);
+  viewer.syncPeers?.(collabState.peers||[],collabState.selfId);
+}
+
+function updateChatUnreadBadge(){
+  const txt=COLLAB_LABELS.ctrlChat+(chatUnread>0?' ('+chatUnread+')':'');
+  if($('collab-chat-btn'))$('collab-chat-btn').textContent=txt;
+  if($('sidebar-chat-button'))$('sidebar-chat-button').textContent=txt;
+}
+
+function applyCollabPayload(kind,data){
+  if(!data)return;
+  if(kind==='snapshot'){
+    collabState.peers=Array.isArray(data.peers)?data.peers:[];
+    collabState.plots=Array.isArray(data.plots)?data.plots:[];
+    collabState.objects=Array.isArray(data.objects)?data.objects:[];
+    collabState.suggestions=Array.isArray(data.suggestions)?data.suggestions:[];
+    collabState.chat=Array.isArray(data.chat)?data.chat:[];
+    if(data.worldMap)collabState.worldMap=data.worldMap;
+    if(collabState.chat.length)lastChatIdSeen=collabState.chat[collabState.chat.length-1].id;
+  }else if(kind==='peers'){
+    if(Array.isArray(data.peers))collabState.peers=data.peers;
+    if(data.worldMap)collabState.worldMap=data.worldMap;
+  }else if(kind==='plots'){
+    if(Array.isArray(data.plots))collabState.plots=data.plots;
+  }else if(kind==='objects'){
+    if(Array.isArray(data.objects))collabState.objects=data.objects;
+  }else if(kind==='suggestions'){
+    if(Array.isArray(data.suggestions))collabState.suggestions=data.suggestions;
+  }else if(kind==='chat'){
+    const prev=lastChatIdSeen;
+    if(Array.isArray(data.messages))collabState.chat=data.messages;
+    const latest=data.latest||collabState.chat[collabState.chat.length-1];
+    if(latest&&latest.id&&latest.id!==prev){
+      lastChatIdSeen=latest.id;
+      if(!chatDockOpen&&latest.ownerId!==collabState.selfId){
+        chatUnread=Math.min(99,chatUnread+1);
+        updateChatUnreadBadge();
+      }
+    }
+  }
+  if(data.worldMap&&serverStats)serverStats.worldMap=data.worldMap;
+  syncCollabToViewer();
+  renderEntryWorldMap();
+  renderWorldLiveMinimap();
+  renderLiveTicker();
+  if(chatDockOpen)renderChatDock();
+}
+
+async function fetchCollabState(){
+  try{
+    const res=await fetch('./api/collab/state',{cache:'no-store'});
+    if(res.ok)applyCollabPayload('snapshot',await res.json());
+  }catch{}
+}
+
+function connectCollabStream(){
+  if(collabEventSource)return;
+  fetchCollabState();
+  if(typeof EventSource==='undefined'){
+    if(!collabPollTimer)collabPollTimer=setInterval(fetchCollabState,4000);
+    return;
+  }
+  try{
+    const es=new EventSource('./api/collab/stream');
+    collabEventSource=es;
+    ['snapshot','peers','plots','objects','suggestions','chat'].forEach(ev=>{
+      es.addEventListener(ev,e=>{
+        try{applyCollabPayload(ev,JSON.parse(e.data));}catch{}
+      });
+    });
+    es.onerror=()=>{
+      es.close();
+      collabEventSource=null;
+      if(!collabPollTimer)collabPollTimer=setInterval(fetchCollabState,4000);
+      setTimeout(()=>{
+        if(!collabEventSource&&document.visibilityState==='visible')connectCollabStream();
+      },8000);
+    };
+    if(collabPollTimer){clearInterval(collabPollTimer);collabPollTimer=null;}
+  }catch{
+    if(!collabPollTimer)collabPollTimer=setInterval(fetchCollabState,4000);
+  }
+}
+
+async function sendCollabPose(force=false){
+  if(!viewer)return;
+  const now=Date.now();
+  const px=Number(playerPose.x)||0;
+  const pz=Number(playerPose.z)||0;
+  const pyaw=Number(playerPose.yaw)||0;
+  const key=`${Math.round(px*2)}:${Math.round(pz*2)}:${Math.round(pyaw*10)}:${activeStepIndex}`;
+  if(!force&&now-lastPoseSentAt<700)return;
+  if(!force&&key===lastPoseKeySent&&now-lastPoseSentAt<4000)return;
+  lastPoseSentAt=now;
+  lastPoseKeySent=key;
+  try{
+    const p=computeProgress(state,language);
+    const schoolObj=getSchool(state.explorer.school||draftForm.school||PARTNER_SCHOOLS[0].name);
+    const uname=(state.explorer.username||draftForm.username||'Guest').trim().slice(0,24)||'Guest';
+    const fni=(state.explorer.firstNameInitial||draftForm.firstNameInitial||uname).trim().slice(0,30)||uname;
+    const res=await fetch('./api/collab/pose',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        sid:sessionSid,
+        username:uname,
+        firstNameInitial:fni,
+        country:state.explorer.country||schoolObj.country||'TR',
+        school:schoolObj.name,
+        avatarId:state.explorer.avatarId||'drop',
+        role:state.explorer.role||'detective',
+        x:px,y:2.12,z:pz,yaw:pyaw,
+        zoneIndex:Number.isInteger(playerPose.nearestIndex)?playerPose.nearestIndex:activeStepIndex,
+        score:p.score,
+        bonusScore:collabWallet.bonusScore,
+        zonesDone:p.completedZones,
+        rentedPlotId:collabWallet.rentedPlotId||'',
+        guest:!fbUser
+      })
+    });
+    if(res.ok){
+      const d=await res.json();
+      if(d.you&&d.you!==collabState.selfId){
+        collabState.selfId=d.you;
+        syncCollabToViewer();
+      }
+    }
+  }catch{}
+}
+
+function renderEntryWorldMap(){
+  const strip=$('entry-world-map-strip');
+  if(!strip)return;
+  const welcome=$('welcome');
+  if(welcome&&welcome.hidden)return;
+  const snap=buildCommunitySnapshot();
+  const schoolName=$('entry-school')?.value||state.explorer.school||draftForm.school||PARTNER_SCHOOLS[0].name;
+  const schoolObj=getSchool(schoolName);
+  const country=state.explorer.entered?(state.explorer.country||schoolObj.country):schoolObj.country;
+  const meText={tr:'Ben',en:'Me',ro:'Eu',uk:'Я'}[language]||'Me';
+  const wm=collabState.worldMap&&Object.keys(collabState.worldMap).length?collabState.worldMap:(snap.worldMap||{});
+  const svg=renderWorldMapSvg({
+    selfCountry:country||'TR',
+    selfSchool:schoolObj.name,
+    selfLabel:meText,
+    worldMap:wm,
+    onlineList:snap.online||[],
+    compact:false,
+    lang:language
+  });
+  const myHub=hubKeyFor(country||'TR',schoolObj.name);
+  const rentedCount=(collabState.plots||[]).filter(p=>p.rented).length;
+  strip.innerHTML=
+    '<div class="rg-wm-strip-head">'+
+      '<div><strong>🌍 '+esc(COLLAB_LABELS.worldStripTitle)+'</strong><small>'+esc(COLLAB_LABELS.worldStripSub)+'</small></div>'+
+      '<div class="rg-wm-strip-badges">'+
+        '<span class="rg-wm-me-pill">📍 '+esc(meText)+': '+esc(shortSchoolName(schoolObj.name))+'</span>'+
+        '<span class="rg-wm-stat-pill">🟢 '+Math.max(1,snap.onlineCount||0)+'</span>'+
+        '<span class="rg-wm-stat-pill">🏗️ '+(collabState.objects||[]).length+' · 🏷️ '+rentedCount+'/7</span>'+
+      '</div>'+
+    '</div>'+
+    '<div class="rg-wm-strip-svg" data-my-hub="'+esc(myHub)+'">'+svg+'</div>';
+}
+
+function toggleChatDock(forceState){
+  const dock=$('world-chat-dock');
+  if(!dock)return;
+  chatDockOpen=typeof forceState==='boolean'?forceState:!chatDockOpen;
+  dock.hidden=!chatDockOpen;
+  if(chatDockOpen){
+    chatUnread=0;
+    updateChatUnreadBadge();
+    renderChatDock();
+    const inp=$('rg-chat-input');
+    if(inp)setTimeout(()=>inp.focus(),40);
+  }
+}
+
+async function sendChatMessage(rawText){
+  const text=String(rawText||'').trim();
+  if(!text)return;
+  const schoolObj=getSchool(state.explorer.school||draftForm.school||PARTNER_SCHOOLS[0].name);
+  const uname=(state.explorer.username||draftForm.username||'Guest').trim().slice(0,24)||'Guest';
+  try{
+    const res=await fetch('./api/collab/chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        sid:sessionSid,
+        username:uname,
+        country:state.explorer.country||schoolObj.country||'TR',
+        school:schoolObj.name,
+        avatarId:state.explorer.avatarId||'drop',
+        text
+      })
+    });
+    if(res.status===429){toast(COLLAB_LABELS.chatCooldown);return;}
+    if(res.ok){
+      const inp=$('rg-chat-input');
+      if(inp)inp.value='';
+      const d=await res.json();
+      if(d.message&&!collabState.chat.some(m=>m.id===d.message.id)){
+        collabState.chat.push(d.message);
+        lastChatIdSeen=d.message.id;
+      }
+      renderChatDock();
+    }
+  }catch{}
+}
+
+let lastChatPeersSig='',lastChatMsgsSig='';
+
+function renderChatDock(){
+  const dock=$('world-chat-dock');
+  if(!dock||dock.hidden)return;
+  const peers=collabState.peers||[];
+  const peerChips=peers.slice(0,10).map(pr=>
+    '<span class="rg-chat-peer">'+esc(getCountry(pr.country).flag)+' @'+esc(pr.username)+'</span>'
+  ).join('');
+  const msgs=(collabState.chat||[]).slice(-40);
+  const msgHtml=msgs.length?msgs.map(m=>{
+    const isMe=collabState.selfId&&m.ownerId===collabState.selfId;
+    const isSys=Boolean(m.system);
+    const timeStr=new Date(m.ts||Date.now()).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    return '<div class="rg-chat-msg'+(isMe?' me':'')+(isSys?' sys':'')+'">'+
+      '<div class="rg-chat-msg-head"><strong>'+esc(isSys?'⚡':getCountry(m.country).flag)+' '+esc(isSys?'REGEN':'@'+m.username)+'</strong><small>'+esc(timeStr)+'</small></div>'+
+      '<p>'+esc(m.text)+'</p>'+
+    '</div>';
+  }).join(''):'<p class="rg-chat-empty">'+esc(COLLAB_LABELS.chatEmpty)+'</p>';
+
+  if(!$('rg-chat-form')){
+    dock.innerHTML=
+      '<div class="rg-chat-head">'+
+        '<strong>💬 '+esc(COLLAB_LABELS.chatTitle)+' <small id="rg-chat-online"></small></strong>'+
+        '<button type="button" id="rg-chat-close" aria-label="Close">×</button>'+
+      '</div>'+
+      '<div class="rg-chat-peers" id="rg-chat-peers"></div>'+
+      '<div class="rg-chat-messages" id="rg-chat-messages"></div>'+
+      '<div class="rg-chat-quick">'+
+        [COLLAB_LABELS.quick1,COLLAB_LABELS.quick2,COLLAB_LABELS.quick3,COLLAB_LABELS.quick4].map(q=>
+          '<button type="button" data-quick-chat="'+esc(q)+'">'+esc(q)+'</button>'
+        ).join('')+
+      '</div>'+
+      '<form id="rg-chat-form" class="rg-chat-form">'+
+        '<input id="rg-chat-input" maxlength="160" autocomplete="off" placeholder="'+esc(COLLAB_LABELS.chatPh)+'">'+
+        '<button type="submit">'+esc(COLLAB_LABELS.chatSend)+'</button>'+
+      '</form>';
+    lastChatPeersSig='';
+    lastChatMsgsSig='';
+    $('rg-chat-close').onclick=()=>toggleChatDock(false);
+    dock.querySelectorAll('[data-quick-chat]').forEach(b=>b.onclick=()=>sendChatMessage(b.dataset.quickChat));
+    $('rg-chat-form').onsubmit=e=>{
+      e.preventDefault();
+      sendChatMessage($('rg-chat-input')?.value||'');
+    };
+  }
+
+  const onl=$('rg-chat-online');
+  if(onl)onl.textContent='('+Math.max(1,peers.length)+' '+COLLAB_LABELS.chatOnline+')';
+
+  const peersBox=$('rg-chat-peers');
+  if(peersBox&&peerChips!==lastChatPeersSig){
+    lastChatPeersSig=peerChips;
+    peersBox.hidden=!peerChips;
+    peersBox.innerHTML=peerChips;
+  }
+
+  const box=$('rg-chat-messages');
+  if(box&&msgHtml!==lastChatMsgsSig){
+    lastChatMsgsSig=msgHtml;
+    box.innerHTML=msgHtml;
+    box.scrollTop=box.scrollHeight;
+  }
+}
+
+function openCollabStudio(tab='plots',preselectPlotId=''){
+  $('routes')?.classList.remove('open');
+  const plots=collabState.plots||[];
+  const ownPlot=getOwnRentedPlot();
+  const activeTargetPlotId=preselectPlotId||ownPlot?.id||'';
+  const availPts=getAvailableRentPoints();
+  const schoolObj=getSchool(state.explorer.school||draftForm.school||PARTNER_SCHOOLS[0].name);
+  const uname=(state.explorer.username||draftForm.username||'Guest').trim().slice(0,24)||'Guest';
+
+  const kpiStrip=
+    '<div class="rg-collab-kpi">'+
+      '<span>✦ <strong>'+availPts+'</strong> '+esc(COLLAB_LABELS.availPts)+' <small>'+esc(COLLAB_LABELS.welcomeGrant)+'</small></span>'+
+      '<span class="rg-double-badge">⚡ '+esc(COLLAB_LABELS.bonusEarned)+': +'+collabWallet.bonusScore+' ✦</span>'+
+    '</div>';
+
+  const tabsHtml=
+    '<div class="rg-padlet-tabs">'+
+      '<button type="button" data-collab-tab="plots" aria-pressed="'+(tab==='plots')+'">'+esc(COLLAB_LABELS.tabPlots)+'</button>'+
+      '<button type="button" data-collab-tab="build" aria-pressed="'+(tab==='build')+'">'+esc(COLLAB_LABELS.tabBuild)+'</button>'+
+      '<button type="button" data-collab-tab="suggest" aria-pressed="'+(tab==='suggest')+'">'+esc(COLLAB_LABELS.tabSuggest)+' ('+(collabState.suggestions||[]).length+')</button>'+
+    '</div>';
+
+  let bodyHtml='';
+  if(tab==='plots'){
+    const cards=plots.map(p=>{
+      const isMine=Boolean(p.rented&&((collabState.selfId&&p.lease?.ownerId===collabState.selfId)||collabWallet.rentedPlotId===p.id));
+      const statusTxt=isMine?COLLAB_LABELS.rentedByYou:p.rented?(COLLAB_LABELS.rentedByOther+': @'+p.lease?.username):COLLAB_LABELS.freePlot;
+      return '<article class="rg-plot-card'+(isMine?' mine':p.rented?' busy':'')+'">'+
+        '<div class="rg-plot-head"><strong>'+esc(p.id)+' · '+esc(pick(p.label,language))+'</strong><span class="rg-double-badge">'+(p.rented?'2×':p.rentCost+' ✦')+'</span></div>'+
+        '<small class="rg-plot-status">'+esc(statusTxt)+(p.rented&&p.lease?.activityTitle?' — '+esc(p.lease.activityTitle):'')+'</small>'+
+        (!p.rented?
+          '<input type="text" data-plot-title="'+esc(p.id)+'" maxlength="60" placeholder="'+esc(COLLAB_LABELS.actTitlePh)+'">'+
+          '<select data-plot-type="'+esc(p.id)+'">'+ACTIVITY_TYPES.map(t=>'<option value="'+t.id+'">'+esc(pick(t.label,language))+'</option>').join('')+'</select>'+
+          '<div class="actions"><button type="button" class="primary" data-rent-plot="'+esc(p.id)+'" data-rent-cost="'+p.rentCost+'">'+esc(COLLAB_LABELS.rentBtn)+' (-'+p.rentCost+' ✦)</button><button type="button" data-go-plot="'+esc(p.id)+'">'+esc(COLLAB_LABELS.goPlotBtn)+'</button></div>'
+          :'<div class="actions"><button type="button" data-go-plot="'+esc(p.id)+'">'+esc(COLLAB_LABELS.goPlotBtn)+'</button>'+
+           '<button type="button" class="primary" data-build-plot="'+esc(p.id)+'">'+esc(COLLAB_LABELS.buildHereBtn)+'</button>'+
+           (isMine?'<button type="button" data-release-plot="'+esc(p.id)+'">'+esc(COLLAB_LABELS.releaseBtn)+'</button>':'')+'</div>')+
+      '</article>';
+    }).join('');
+    bodyHtml='<div class="rg-collab-grid">'+(cards||'<p class="meta">Loading plots…</p>')+'</div>';
+  }else if(tab==='build'){
+    const rentedOptions=plots.filter(p=>p.rented).map(p=>
+      '<option value="'+esc(p.id)+'"'+(activeTargetPlotId===p.id?' selected':'')+'>'+esc(p.id+' · '+COLLAB_LABELS.plotTarget2x+' — '+(p.lease?.activityTitle||''))+'</option>'
+    ).join('');
+    const modelGrid=ECO_MODELS.map(m=>
+      '<button type="button" class="rg-model-card'+(collabSelectedModel===m.id?' active':'')+'" data-eco-model="'+m.id+'"><span>'+m.icon+'</span><strong>'+esc(pick(m.label,language))+'</strong></button>'
+    ).join('');
+    const objRows=(collabState.objects||[]).slice().reverse().slice(0,20).map(o=>{
+      const mine=collabState.selfId&&o.ownerId===collabState.selfId;
+      return '<div class="rg-live-obj-row">'+
+        '<span>'+(o.doubleAwarded?'<b class="rg-double-mini">2×</b> ':'')+'<strong>@'+esc(o.username)+'</strong> · '+esc(o.modelType.replace('_',' '))+(o.suggestion?' — “'+esc(o.suggestion)+'”':'')+'</span>'+
+        '<span class="actions" style="margin:0"><button type="button" data-goto-obj-x="'+o.x+'" data-goto-obj-z="'+o.z+'">📍</button>'+(mine?'<button type="button" data-del-obj="'+esc(o.id)+'">'+esc(COLLAB_LABELS.delBtn)+'</button>':'')+'</span>'+
+      '</div>';
+    }).join('');
+    bodyHtml=
+      '<p class="meta" style="margin:4px 0 8px"><strong>'+esc(COLLAB_LABELS.chooseModel)+'</strong></p>'+
+      '<div class="rg-model-grid">'+modelGrid+'</div>'+
+      '<div class="rg-build-form">'+
+        '<label><span>'+esc(COLLAB_LABELS.targetLabel)+'</span><select id="collab-target-plot"><option value="">'+esc(COLLAB_LABELS.currentPos)+'</option>'+rentedOptions+'</select></label>'+
+        '<label><span>'+esc(COLLAB_LABELS.tabSuggest)+'</span><input id="collab-build-suggestion" maxlength="140" placeholder="'+esc(COLLAB_LABELS.suggInputPh)+'"></label>'+
+        '<button type="button" id="collab-place-submit" class="primary">'+esc(COLLAB_LABELS.placeBtn)+'</button>'+
+      '</div>'+
+      '<h3 style="margin:12px 0 6px;font-size:13.5px;color:#0f332c">'+esc(COLLAB_LABELS.liveObjects)+' ('+(collabState.objects||[]).length+')</h3>'+
+      '<div class="rg-live-obj-list">'+(objRows||'<p class="meta">'+esc(COLLAB_LABELS.noObjects)+'</p>')+'</div>';
+  }else{
+    const rentedOptions=plots.filter(p=>p.rented).map(p=>
+      '<option value="'+esc(p.id)+'"'+(activeTargetPlotId===p.id?' selected':'')+'>'+esc(p.id+' · '+COLLAB_LABELS.plotTarget2x)+'</option>'
+    ).join('');
+    const items=(collabState.suggestions||[]).slice().reverse().map(s=>
+      '<article class="rg-sugg-item">'+
+        '<div><strong>'+esc(getCountry(s.country).flag)+' @'+esc(s.username)+'</strong>'+(s.plotId?' <span class="rg-double-mini">'+esc(s.plotId)+' · 2×</span>':'')+'</div>'+
+        '<p>'+esc(s.text)+'</p>'+
+      '</article>'
+    ).join('');
+    bodyHtml=
+      '<form id="collab-sugg-form" class="rg-build-form">'+
+        '<label><span>'+esc(COLLAB_LABELS.targetLabel)+'</span><select id="collab-sugg-plot"><option value="">'+esc(COLLAB_LABELS.currentPos.replace('15','10'))+'</option>'+rentedOptions+'</select></label>'+
+        '<textarea id="collab-sugg-text" rows="2" maxlength="160" placeholder="'+esc(COLLAB_LABELS.suggPh)+'" required></textarea>'+
+        '<button type="submit" class="primary">'+esc(COLLAB_LABELS.suggSend)+'</button>'+
+      '</form>'+
+      '<div class="rg-sugg-list" style="margin-top:10px">'+(items||'<p class="meta">'+esc(COLLAB_LABELS.suggEmpty)+'</p>')+'</div>';
+  }
+
+  showWide(COLLAB_LABELS.modalTitle,kpiStrip+tabsHtml+bodyHtml);
+  $('wide-dialog-body').querySelectorAll('[data-collab-tab]').forEach(b=>b.onclick=()=>openCollabStudio(b.dataset.collabTab));
+  $('wide-dialog-body').querySelectorAll('[data-go-plot]').forEach(b=>b.onclick=async()=>{
+    const pl=plots.find(x=>x.id===b.dataset.goPlot);
+    if(!pl)return;
+    closeWide();
+    const v=await load();
+    v?.gotoCoords?.(pl.x,pl.z,pl.x,pl.z);
+  });
+  $('wide-dialog-body').querySelectorAll('[data-build-plot]').forEach(b=>b.onclick=()=>openCollabStudio('build',b.dataset.buildPlot));
+  $('wide-dialog-body').querySelectorAll('[data-rent-plot]').forEach(b=>b.onclick=async()=>{
+    const pid=b.dataset.rentPlot;
+    const cost=Number(b.dataset.rentCost)||20;
+    const curAvail=getAvailableRentPoints();
+    if(curAvail<cost){toast(COLLAB_LABELS.rentErrPts);return;}
+    const titleInput=$('wide-dialog-body').querySelector('[data-plot-title="'+pid+'"]');
+    const typeSel=$('wide-dialog-body').querySelector('[data-plot-type="'+pid+'"]');
+    const res=await fetch('./api/collab/plot/rent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        sid:sessionSid,plotId:pid,availablePoints:curAvail,
+        username:uname,country:state.explorer.country||schoolObj.country||'TR',
+        school:schoolObj.name,avatarId:state.explorer.avatarId||'drop',
+        activityTitle:titleInput?.value||'',activityType:typeSel?.value||'water_lab'
+      })
+    }).catch(()=>null);
+    if(!res){return;}
+    const d=await res.json().catch(()=>({}));
+    if(res.status===409){toast(COLLAB_LABELS.rentErrTaken);return;}
+    if(!res.ok){toast(COLLAB_LABELS.rentErrPts);return;}
+    collabWallet.spentRent+=(Number(d.cost)||0);
+    collabWallet.rentedPlotId=pid;
+    saveCollabWallet();
+    if(d.plots)collabState.plots=d.plots;
+    syncCollabToViewer();
+    updateProgressUI();
+    toast(COLLAB_LABELS.rentOk);
+    openCollabStudio('build',pid);
+  });
+  $('wide-dialog-body').querySelectorAll('[data-release-plot]').forEach(b=>b.onclick=async()=>{
+    const pid=b.dataset.releasePlot;
+    const res=await fetch('./api/collab/plot/release',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({sid:sessionSid,plotId:pid})
+    }).catch(()=>null);
+    if(res?.ok){
+      const d=await res.json();
+      if(collabWallet.rentedPlotId===pid)collabWallet.rentedPlotId='';
+      saveCollabWallet();
+      if(d.plots)collabState.plots=d.plots;
+      syncCollabToViewer();
+      openCollabStudio('plots');
+    }
+  });
+  $('wide-dialog-body').querySelectorAll('[data-eco-model]').forEach(b=>b.onclick=()=>{
+    collabSelectedModel=b.dataset.ecoModel;
+    $('wide-dialog-body').querySelectorAll('[data-eco-model]').forEach(x=>x.classList.toggle('active',x===b));
+  });
+  if($('collab-place-submit'))$('collab-place-submit').onclick=async()=>{
+    const targetPlot=$('collab-target-plot')?.value||'';
+    const sugg=$('collab-build-suggestion')?.value?.trim()||'';
+    const res=await fetch('./api/collab/build',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        sid:sessionSid,modelType:collabSelectedModel,plotId:targetPlot,
+        x:playerPose.x,z:playerPose.z,rotationY:playerPose.yaw||0,
+        username:uname,country:state.explorer.country||schoolObj.country||'TR',
+        school:schoolObj.name,avatarId:state.explorer.avatarId||'drop',suggestion:sugg
+      })
+    }).catch(()=>null);
+    if(!res?.ok)return;
+    const d=await res.json();
+    const awarded=Number(d.pointsAwarded)||15;
+    collabWallet.bonusScore+=awarded;
+    collabWallet.placedCount+=1;
+    saveCollabWallet();
+    if(d.object&&!collabState.objects.some(o=>o.id===d.object.id))collabState.objects.push(d.object);
+    syncCollabToViewer();
+    updateProgressUI();
+    toast(COLLAB_LABELS.placedOk+' (+'+awarded+' ✦'+(d.doubleAwarded?' · 2×!':'')+')');
+    if(d.object){
+      closeWide();
+      const v=await load();
+      v?.gotoCoords?.(d.object.x,d.object.z,d.object.x,d.object.z);
+    }
+  };
+  $('wide-dialog-body').querySelectorAll('[data-goto-obj-x]').forEach(b=>b.onclick=async()=>{
+    const x=Number(b.dataset.gotoObjX)||0,z=Number(b.dataset.gotoObjZ)||0;
+    closeWide();
+    const v=await load();
+    v?.gotoCoords?.(x,z,x,z);
+  });
+  $('wide-dialog-body').querySelectorAll('[data-del-obj]').forEach(b=>b.onclick=async()=>{
+    const res=await fetch('./api/collab/build/delete',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({sid:sessionSid,id:b.dataset.delObj})
+    }).catch(()=>null);
+    if(res?.ok){
+      const d=await res.json();
+      if(d.objects)collabState.objects=d.objects;
+      syncCollabToViewer();
+      openCollabStudio('build');
+    }
+  });
+  if($('collab-sugg-form'))$('collab-sugg-form').onsubmit=async e=>{
+    e.preventDefault();
+    const text=$('collab-sugg-text')?.value?.trim()||'';
+    if(text.length<2)return;
+    const plotId=$('collab-sugg-plot')?.value||'';
+    const res=await fetch('./api/collab/suggest',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        sid:sessionSid,text,plotId,zoneIndex:activeStepIndex,
+        username:uname,country:state.explorer.country||schoolObj.country||'TR',
+        school:schoolObj.name,avatarId:state.explorer.avatarId||'drop'
+      })
+    }).catch(()=>null);
+    if(!res?.ok)return;
+    const d=await res.json();
+    const awarded=Number(d.pointsAwarded)||10;
+    collabWallet.bonusScore+=awarded;
+    collabWallet.suggestionsCount+=1;
+    saveCollabWallet();
+    if(d.item&&!collabState.suggestions.some(s=>s.id===d.item.id))collabState.suggestions.push(d.item);
+    updateProgressUI();
+    toast(COLLAB_LABELS.suggOk+' (+'+awarded+' ✦'+(d.doubleAwarded?' · 2×!':'')+')');
+    openCollabStudio('suggest');
+  };
+}
+
 const topics=c.topics.map(t=>({title:t[0],reading:t[1],task:t[2]}));
+
+// === v13.2 PEACEVERSE-Inspired Guided Flash-Card, Live Activity Ticker & Realistic eTwinning Scenes ===
+const ZONE_SCENE_MAP=['water','water','careers','materials','water','water','energy'];
+const ETWINNING_SCENES={
+  water:{
+    id:'water',
+    img:'./assets/scenes/scene-water.jpg',
+    zoneIndex:0,
+    icon:'💧',
+    title:{en:'Water Transformation: Polluted Drought → Living Wetlands',tr:'Su Dönüşümü: Kuraklık ve Kirlilikten → Yaşayan Sulak Alanlara',ro:'Transformarea Apei: Secetă → Zone Umede Vii',uk:'Трансформація води: Посуха → Живі водно-болотні угіддя'},
+    desc:{en:'From cracked dry beds and leaking pipes to circular filtration basins, biodiversity and clean coastal water.',tr:'Çatlamış kuru yataklardan ve sızıntılı borulardan döngüsel arıtma havuzlarına, biyoçeşitliliğe ve temiz kıyı sularına.',ro:'De la albii uscate la bazine circulare de filtrare și apă curată.',uk:'Від висохлих русел до кругових басейнів очищення та чистої води.'},
+    q:{en:'Which everyday water leak or waste point at your school would you transform first?',tr:'Okulunda ilk hangi su sızıntısını veya israf noktasını dönüştürmek istersin?',ro:'Ce sursă de risipă a apei ai transforma prima la școală?',uk:'Яке місце втрат води у школі ти б оновив першим?'}
+  },
+  energy:{
+    id:'energy',
+    img:'./assets/scenes/scene-energy.jpg',
+    zoneIndex:6,
+    icon:'⚡',
+    title:{en:'Energy & City: Heavy Smoke → Solar Roofs & Wind Coast',tr:'Enerji ve Şehir: Sanayi Dumanından → Güneş Çatılı ve Rüzgârlı Şehre',ro:'Energie & Oraș: Fum → Acoperișuri Solare și Eoliene',uk:'Енергія і місто: Дим → Сонячні дахи та вітропарк'},
+    desc:{en:'From fossil-heavy industrial harbors to solar-roofed schools, green courtyards, bike bridges and coastal wind turbines.',tr:'Fosil yakıtlı sanayi limanlarından güneş panelli okullara, yeşil avlulara, yaya köprülerine ve kıyı rüzgâr türbinlerine.',ro:'De la porturi industriale la școli solare, curți verzi și turbine eoliene.',uk:'Від промислових портів до сонячних шкіл та берегових вітротурбін.'},
+    q:{en:'Where would solar panels or a small wind model save the most energy on your campus?',tr:'Okul kampüsünde güneş paneli veya rüzgâr modeli en çok nerede enerji tasarrufu sağlar?',ro:'Unde ar economisi panourile solare cea mai multă energie?',uk:'Де сонячні панелі заощадять найбільше енергії?'}
+  },
+  materials:{
+    id:'materials',
+    img:'./assets/scenes/scene-materials.jpg',
+    zoneIndex:3,
+    icon:'♻️',
+    title:{en:'Materials Cycle: Waste Piles → Circular Maker Lab',tr:'Malzeme Döngüsü: Atık Yığınlarından → Döngüsel Tasarım Atölyesine',ro:'Ciclul Materialelor: Deșeuri → Atelier Circular',uk:'Цикл матеріалів: Сміття → Кругова майстерня'},
+    desc:{en:'From overflowing landfills and e-waste to bright glass-and-timber maker labs where students repair, sort and upcycle.',tr:'Taşan çöp ve e-atık yığınlarından öğrencilerin onardığı, ayrıştırdığı ve ileri dönüştürdüğü aydınlık tasarım atölyelerine.',ro:'De la gropi de gunoi la ateliere luminoase de reparare și reciclare.',uk:'Від звалищ до світлих майстерень ремонту й апсайклінгу.'},
+    q:{en:'What discarded classroom item can your team upcycle into a STEM water prototype?',tr:'Sınıfınızda atıl duran hangi malzemeyi bir STEM su prototipine dönüştürebilirsiniz?',ro:'Ce obiect din clasă poate deveni un prototip STEM?',uk:'Яку річ у класі можна перетворити на STEM-прототип?'}
+  },
+  careers:{
+    id:'careers',
+    img:'./assets/scenes/scene-careers.jpg',
+    zoneIndex:2,
+    icon:'👩‍🔬',
+    title:{en:'Future Skills: Old Factory → Green–Blue Innovation Lab',tr:'Geleceğin Meslekleri: Eski Fabrikadan → Yeşil–Mavi İnovasyon Labına',ro:'Cariere Verzi–Albastre: Fabrică Veche → Lab de Inovație',uk:'Зелено-сині професії: Старий завод → Інноваційна лабораторія'},
+    desc:{en:'From aging industrial halls to daylight innovation studios where young engineers model watersheds, sensors and blue cities.',tr:'Eski endüstri salonlarından genç mühendislerin havza, sensör ve mavi şehir modelleri ürettiği gün ışıklı laboratuvarlara.',ro:'De la hale vechi la studiouri unde elevii modelează senzori și orașe albastre.',uk:'Від старих цехів до сучасних студій моделювання датчиків і синіх міст.'},
+    q:{en:'Which green–blue engineering or design role fits your strengths best?',tr:'Hangi yeşil–mavi mühendislik veya tasarım rolü sana en çok uyuyor?',ro:'Ce rol de inginerie verde–albastră ți se potrivește?',uk:'Яка зелено-синя інженерна роль тобі найближча?'}
+  }
+};
+
+const GUIDE_LABELS={
+  en:{
+    station:'Stop',pill:'Guide',start:'🎯 Start Task',listen:'🔊 Listen',snap:'📸 Snap',next:'Next ▶',
+    l1:'Read & listen to this district brief (+10 ✦).',
+    l2:'Solve the interactive water/eco task (+20 ✦).',
+    l3:'Tick team action & snap screenshot (+10 ✦) for January Padlet!',
+    tickerEmpty:'🏷️ Rent an activity plot (2× points) · 🏗️ Place live 3D eco-models · 💬 Chat with TR/RO/UA teams!',
+    tickerLive:'LIVE',
+    muralZoom:'Click visual to enlarge',muralGoZone:'Go to related district →',
+    sceneCaption:'eTwinning Transformation Visual · Before → Regenerated Future'
+  },
+  tr:{
+    station:'Durak',pill:'Rehber',start:'🎯 Göreve Başla',listen:'🔊 Dinle',snap:'📸 Yakala',next:'Sonraki ▶',
+    l1:'Bu bölgenin özetini oku ve sesli rehberi dinle (+10 ✦).',
+    l2:'Etkileşimli su / eko görev sorusunu çöz (+20 ✦).',
+    l3:'Ekip adımını işaretle ve Ocak Padlet için görüntü al (+10 ✦)!',
+    tickerEmpty:'🏷️ Etkinlik alanı kirala & 2× puan kazan · 🏗️ Canlı 3B model koy · 💬 TR/RO/UA ortaklarla sohbet et!',
+    tickerLive:'CANLI',
+    muralZoom:'Görseli büyütmek için tıkla',muralGoZone:'İlgili bölgeye git →',
+    sceneCaption:'eTwinning Dönüşüm Görseli · Önce → Yenileyici Gelecek'
+  },
+  ro:{
+    station:'Stația',pill:'Ghid',start:'🎯 Începe Sarcina',listen:'🔊 Ascultă',snap:'📸 Capturează',next:'Înainte ▶',
+    l1:'Citește și ascultă rezumatul zonei (+10 ✦).',
+    l2:'Rezolvă simularea eco interactivă (+20 ✦).',
+    l3:'Bifează pasul echipei și fă captură pentru Padlet Ianuarie (+10 ✦)!',
+    tickerEmpty:'🏷️ Închiriază o parcelă (2× puncte) · 🏗️ Plasează modele 3D · 💬 Chat live TR/RO/UA!',
+    tickerLive:'LIVE',
+    muralZoom:'Apasă pentru a mări',muralGoZone:'Mergi la zona asociată →',
+    sceneCaption:'Vizual Transformare eTwinning · Înainte → Viitor Regenerativ'
+  },
+  uk:{
+    station:'Зупинка',pill:'Гід',start:'🎯 Почати завдання',listen:'🔊 Слухати',snap:'📸 Зняти',next:'Далі ▶',
+    l1:'Прочитай та прослухай опис зони (+10 ✦).',
+    l2:'Виконай інтерактивне еко-завдання (+20 ✦).',
+    l3:'Познач дію команди та зроби скріншот для Padlet (+10 ✦)!',
+    tickerEmpty:'🏷️ Орендуй ділянку (2× бали) · 🏗️ Розміщуй 3D-моделі · 💬 Живий чат TR/RO/UA!',
+    tickerLive:'НАЖИВО',
+    muralZoom:'Натисни, щоб збільшити',muralGoZone:'До пов’язаної зони →',
+    sceneCaption:'Візуал трансформації eTwinning · До → Відновлювальне майбутнє'
+  }
+}[language]||{};
+
+let guideCardOpen=typeof window!=='undefined'?window.innerWidth>920:true;
+let lastTickerSig='';
+
+function renderLiveTicker(){
+  const el=$('regen-live-ticker');
+  if(!el||!viewer)return;
+  el.hidden=false;
+  const items=[];
+  for(const pl of (collabState.plots||[]).filter(x=>x.rented)){
+    items.push('🏷️ @'+esc(pl.lease?.username||'Team')+' → '+esc(pl.id)+' ('+esc(pl.lease?.activityTitle||'2×')+') · 2×');
+  }
+  for(const o of (collabState.objects||[]).slice(-6).reverse()){
+    items.push((o.doubleAwarded?'⚡2× ':'🏗️ ')+'@'+esc(o.username)+' · '+esc(String(o.modelType||'').replace('_',' ')));
+  }
+  for(const s of (collabState.suggestions||[]).slice(-4).reverse()){
+    items.push('💡 @'+esc(s.username)+': “'+esc(String(s.text||'').slice(0,48))+'”');
+  }
+  for(const m of (collabState.chat||[]).filter(x=>!x.system).slice(-3).reverse()){
+    items.push('💬 @'+esc(m.username)+': '+esc(String(m.text||'').slice(0,42)));
+  }
+  const sig=language+'|'+items.join('|');
+  if(sig===lastTickerSig)return;
+  lastTickerSig=sig;
+  const contentHtml=items.length
+    ?items.map(t=>'<span class="rg-tk-item">'+t+'</span>').join('')
+    :'<span class="rg-tk-item">'+esc(GUIDE_LABELS.tickerEmpty)+'</span>';
+  const dur=Math.max(24,items.length*6.5);
+  el.innerHTML='<span class="rg-tk-live">● '+esc(GUIDE_LABELS.tickerLive)+'</span>'+
+    '<div class="rg-tk-track"><div class="rg-tk-move" style="animation-duration:'+dur+'s">'+contentHtml+contentHtml+'</div></div>';
+}
+
+function speakGuideCard(i){
+  try{
+    if(!window.speechSynthesis)return;
+    window.speechSynthesis.cancel();
+    const t=topics[i]||topics[0];
+    const text=[t?.title||'',GUIDE_LABELS.l1,GUIDE_LABELS.l2,GUIDE_LABELS.l3].join(' ');
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=language==='tr'?'tr-TR':language==='ro'?'ro-RO':language==='uk'?'uk-UA':'en-GB';
+    u.rate=0.98;
+    window.speechSynthesis.speak(u);
+  }catch{}
+}
+
+function renderGuidedFlashCard(){
+  const root=$('regen-flash-card-root');
+  if(!root)return;
+  if(!viewer){root.hidden=true;return;}
+  root.hidden=false;
+  const p=computeProgress(state,language);
+  const i=Math.max(0,Math.min(topics.length-1,activeStepIndex||0));
+  const t=topics[i]||topics[0];
+  const q=ZONE_QUESTS[i];
+  const num=String(i+1).padStart(2,'0');
+  if(!guideCardOpen){
+    root.innerHTML='<button type="button" id="rg-fc-reopen" class="rg-fc-pill">🧭 '+esc(GUIDE_LABELS.pill)+' · '+num+'/07 · '+p.completedZones+'/7 ✓</button>';
+    $('rg-fc-reopen').onclick=()=>{guideCardOpen=true;renderGuidedFlashCard();};
+    return;
+  }
+  root.innerHTML=
+    '<section class="rg-flash-card" aria-live="polite">'+
+      '<div class="rg-fc-head">'+
+        '<span class="rg-fc-step">🧭 '+esc(GUIDE_LABELS.station)+' '+num+'/07</span>'+
+        '<span class="rg-fc-meta">'+p.completedZones+'/7 · '+p.score+' ✦</span>'+
+        '<button type="button" id="rg-fc-close" class="rg-fc-x" aria-label="Close">×</button>'+
+      '</div>'+
+      '<div class="rg-fc-prog"><i style="width:'+p.percent+'%"></i></div>'+
+      '<div class="rg-fc-body">'+
+        '<div class="rg-fc-icon">'+(q?.icon||'💧')+'</div>'+
+        '<div><h3>'+esc(t?.title||'')+'</h3>'+
+        '<ol><li>'+esc(GUIDE_LABELS.l1)+'</li><li>'+esc(GUIDE_LABELS.l2)+'</li><li>'+esc(GUIDE_LABELS.l3)+'</li></ol></div>'+
+      '</div>'+
+      '<div class="rg-fc-actions">'+
+        '<button type="button" id="rg-fc-start" class="rg-fc-btn primary">'+esc(GUIDE_LABELS.start)+'</button>'+
+        '<button type="button" id="rg-fc-listen" class="rg-fc-btn">'+esc(GUIDE_LABELS.listen)+'</button>'+
+        '<button type="button" id="rg-fc-snap" class="rg-fc-btn">'+esc(GUIDE_LABELS.snap)+'</button>'+
+        '<button type="button" id="rg-fc-next" class="rg-fc-btn gold">'+esc(GUIDE_LABELS.next)+'</button>'+
+      '</div>'+
+    '</section>';
+  $('rg-fc-close').onclick=()=>{guideCardOpen=false;window.speechSynthesis?.cancel?.();renderGuidedFlashCard();};
+  $('rg-fc-start').onclick=()=>openTopic(i);
+  $('rg-fc-listen').onclick=()=>speakGuideCard(i);
+  $('rg-fc-snap').onclick=()=>doCaptureStep(num+' · '+(t?.title||'REGEN'),i);
+  $('rg-fc-next').onclick=()=>goStep((i+1)%topics.length,false);
+}
+
+function openMuralModal(muralId){
+  const m=ETWINNING_SCENES[muralId]||ETWINNING_SCENES.water;
+  showWide(m.icon+' '+pick(m.title,language),
+    '<figure class="rg-mural-modal-fig">'+
+      '<img src="'+esc(m.img)+'" alt="'+esc(pick(m.title,language))+'">'+
+      '<figcaption><p style="margin:0 0 6px">'+esc(pick(m.desc,language))+'</p>'+
+      '<strong>💬 '+esc(pick(m.q,language))+'</strong></figcaption>'+
+    '</figure>'+
+    '<div class="actions">'+
+      '<button type="button" id="mural-go-zone" class="primary">'+esc(GUIDE_LABELS.muralGoZone)+'</button>'+
+    '</div>'
+  );
+  if($('mural-go-zone'))$('mural-go-zone').onclick=()=>{closeWide();goStep(m.zoneIndex,true);};
+}
 
 function toast(text){
   $('toast').textContent=text;
@@ -1537,6 +2482,24 @@ function buildCityMapSvg({compact=false,snap,p,cls}={}){
       '</g>';
   }).join('');
 
+  const plotsSvg=(collabState.plots||[]).map(pl=>{
+    const cx=sx(pl.x),cy=sy(pl.z);
+    const isMine=pl.rented&&((collabState.selfId&&pl.lease?.ownerId===collabState.selfId)||collabWallet.rentedPlotId===pl.id);
+    const fill=isMine?'#00f5b8':pl.rented?'#ffb938':'#38bdf8';
+    return '<g class="rg-map-plot" transform="translate('+cx.toFixed(1)+','+cy.toFixed(1)+')">'+
+      '<rect x="-9" y="-9" width="18" height="18" rx="4" fill="'+fill+'" fill-opacity="0.35" stroke="'+fill+'" stroke-width="2"/>'+
+      '<text x="0" y="3.5" text-anchor="middle" fill="#082421" font-size="8" font-weight="900">'+esc(pl.id)+'</text>'+
+      '</g>';
+  }).join('');
+
+  const peersSvg=(collabState.peers||[]).filter(pr=>!collabState.selfId||pr.id!==collabState.selfId).map(pr=>{
+    const cx=sx(pr.x),cy=sy(pr.z);
+    return '<g transform="translate('+cx.toFixed(1)+','+cy.toFixed(1)+')">'+
+      '<circle r="6" fill="#00e5ff" stroke="#083033" stroke-width="2"/>'+
+      (compact?'':'<text y="-9" text-anchor="middle" fill="#062c30" font-size="8.5" font-weight="800">@'+esc(String(pr.username||'').slice(0,10))+'</text>')+
+      '</g>';
+  }).join('');
+
   const px=sx(playerPose.x),py=sy(playerPose.z);
   const yawDeg=((Number(playerPose.yaw)||0)*180/Math.PI).toFixed(1);
   const playerSvg='<g>'+
@@ -1550,7 +2513,7 @@ function buildCityMapSvg({compact=false,snap,p,cls}={}){
   return '<svg viewBox="0 0 520 420" role="img" aria-label="'+esc(LIVE_MAP_LABELS.cardTitle)+'">'+
     parkBg+
     '<polyline points="'+routePts+'" fill="none" stroke="#c89c3d" stroke-width="'+(compact?4.5:3.5)+'" stroke-dasharray="8 6" opacity="0.95"/>'+
-    pinsSvg+playerSvg+
+    plotsSvg+pinsSvg+peersSvg+playerSvg+
     '</svg>';
 }
 
@@ -1708,8 +2671,10 @@ function renderWorldLiveMinimap(force=false){
   const snap=buildCommunitySnapshot();
   const p=computeProgress(state,language);
   const cls=getActiveClassSettings();
+  const rentedCount=(collabState.plots||[]).filter(pl=>pl.rented).length;
   const sig=[
     worldMinimapCollapsed?1:0,
+    minimapMode,
     currentWorldMode,
     Math.round(playerPose.x*2),
     Math.round(playerPose.z*2),
@@ -1717,7 +2682,10 @@ function renderWorldLiveMinimap(force=false){
     activeStepIndex,
     p.completedZones,
     (snap.zoneCounts||[]).join(','),
-    cls?.activeZoneIndex??-1
+    cls?.activeZoneIndex??-1,
+    (collabState.peers||[]).length,
+    rentedCount,
+    state.explorer.school||''
   ].join('|');
   if(!force&&sig===lastMinimapSig)return;
   lastMinimapSig=sig;
@@ -1736,21 +2704,47 @@ function renderWorldLiveMinimap(force=false){
     return;
   }
 
+  const meText={tr:'Ben',en:'Me',ro:'Eu',uk:'Я'}[language]||'Me';
+  const schoolObj=getSchool(state.explorer.school||draftForm.school||PARTNER_SCHOOLS[0].name);
+  const wm=collabState.worldMap&&Object.keys(collabState.worldMap).length?collabState.worldMap:(snap.worldMap||{});
+  const bodySvg=minimapMode==='world'
+    ?renderWorldMapSvg({
+      selfCountry:state.explorer.country||schoolObj.country||'TR',
+      selfSchool:schoolObj.name,
+      selfLabel:meText,
+      worldMap:wm,
+      onlineList:snap.online||[],
+      compact:true,
+      lang:language
+    })
+    :buildCityMapSvg({compact:true,snap,p,cls});
+
   el.innerHTML=
     '<div class="rg-mm-head">'+
-      '<span class="rg-mm-title">📍 '+esc(MINIMAP_LABELS.title)+'</span>'+
+      '<div class="rg-mm-tabs" role="tablist">'+
+        '<button type="button" data-mm-tab="plan" class="'+(minimapMode==='plan'?'active':'')+'" aria-pressed="'+(minimapMode==='plan')+'">'+esc(COLLAB_LABELS.planTab)+'</button>'+
+        '<button type="button" data-mm-tab="world" class="'+(minimapMode==='world'?'active':'')+'" aria-pressed="'+(minimapMode==='world')+'">'+esc(COLLAB_LABELS.worldTab)+'</button>'+
+      '</div>'+
       '<div class="rg-mm-actions">'+
         '<button type="button" class="rg-mm-btn'+(isPlan?' active':'')+'" id="mm-plan-btn">'+esc(isPlan?MINIMAP_LABELS.walkBtn:MINIMAP_LABELS.planBtn)+'</button>'+
         '<button type="button" class="rg-mm-btn" id="mm-full-btn" aria-label="'+esc(LIVE_MAP_LABELS.fullMap)+'" title="'+esc(LIVE_MAP_LABELS.fullMap)+'">⛶</button>'+
         '<button type="button" class="rg-mm-btn" id="mm-toggle-btn" aria-label="Collapse">▾</button>'+
       '</div>'+
     '</div>'+
-    '<div class="rg-mm-svg-wrap">'+buildCityMapSvg({compact:true,snap,p,cls})+'</div>'+
+    '<div class="rg-mm-svg-wrap'+(minimapMode==='world'?' world':'')+'">'+bodySvg+'</div>'+
     '<div class="rg-mm-foot">'+
-      '<span class="rg-mm-zone">'+String(nz.idx+1).padStart(2,'0')+' · '+esc(nz.title)+' · <b>'+nz.dist+'m</b></span>'+
+      '<span class="rg-mm-zone">'+(minimapMode==='world'
+        ?'📍 '+esc(meText)+' · '+esc(shortSchoolName(schoolObj.name))+' · 🟢 '+Math.max(1,(collabState.peers||[]).length||snap.onlineCount||1)
+        :String(nz.idx+1).padStart(2,'0')+' · '+esc(nz.title)+' · <b>'+nz.dist+'m</b>')+'</span>'+
       '<small>'+esc(MINIMAP_LABELS.zoomHint)+'</small>'+
     '</div>';
 
+  el.querySelectorAll('[data-mm-tab]').forEach(btn=>{
+    btn.onclick=()=>{
+      minimapMode=btn.dataset.mmTab==='world'?'world':'plan';
+      renderWorldLiveMinimap(true);
+    };
+  });
   $('mm-toggle-btn').onclick=()=>{worldMinimapCollapsed=true;renderWorldLiveMinimap(true)};
   $('mm-full-btn').onclick=()=>openMap();
   $('mm-plan-btn').onclick=()=>viewer?.togglePlanMode?.();
@@ -1794,6 +2788,9 @@ $('entry-chips').innerHTML=['7 '+ui.zonesDone,'PBR 3D','☁ Firebase','📸 Post
 
 $('studio-button').textContent='📸 '+LIVE_LABELS.studioBtn;
 $('sidebar-studio-button').textContent='📸 '+LIVE_LABELS.studioBtn;
+if($('collab-build-btn'))$('collab-build-btn').textContent=COLLAB_LABELS.ctrlPlots;
+if($('sidebar-collab-button'))$('sidebar-collab-button').textContent=COLLAB_LABELS.ctrlPlots;
+updateChatUnreadBadge();
 const TOPO_LAB_LABEL={en:'🏔 Contour & Rain Lab ↗',tr:'🏔 İzohips & Yağmur Labı ↗',ro:'🏔 Lab Izohipse & Ploaie ↗',uk:'🏔 Лаб. ізогіпс і дощу ↗'}[language]||'🏔 Contour & Rain Lab ↗';
 if($('sidebar-topo-link')){$('sidebar-topo-link').textContent=TOPO_LAB_LABEL;$('sidebar-topo-link').href='./topo-lab.html?lang='+language;}
 $('capture-btn').textContent='📸 '+LIVE_LABELS.captureBtn;
@@ -1871,6 +2868,7 @@ async function enterAsGuest(){
 function renderEntryAuthPanel(){
   const host=$('entry-auth-panel');
   if(!host)return;
+  if($('passport-form'))captureDraftInputs();
   const liveSnap=buildCommunitySnapshot();
   const onlineCount=Math.max(1,liveSnap.onlineCount||0);
   const onlineBadgeHtml='<div id="entry-online-badge" class="rg-entry-online"><span class="rg-online-dot" aria-hidden="true"></span> '+onlineCount+' '+esc(LIVE_LABELS.onlineNowText)+'</div>';
@@ -1996,6 +2994,7 @@ function renderEntryAuthPanel(){
     draftForm.school=chosen.name;
     draftForm.country=chosen.country;
     if($('entry-country'))$('entry-country').value=chosen.country;
+    renderEntryWorldMap();
   };
   $('suggest-username-btn').onclick=()=>{
     const suggested=suggestEcoUsername();
@@ -2118,6 +3117,7 @@ function updateProgressUI(){
   renderEntryLiveMap();
   renderWorldLiveTelemetry(true);
   renderWorldLiveMinimap();
+  renderGuidedFlashCard();
 }
 
 async function goStep(idx,openMission=false){
@@ -2178,14 +3178,14 @@ function updateWayfinder(){
   $('wf-next').onclick=()=>goStep(nextIdx,false);
 }
 
-function doCaptureStep(customLabel=''){
+function doCaptureStep(customLabel='',zoneIndex=-1){
   if(!viewer){
     toast(LIVE_LABELS.captureNeed3D);
     return;
   }
-  const idx=activeStepIndex??(playerPose.nearestIndex??0);
+  const idx=Number.isInteger(zoneIndex)&&zoneIndex>=0&&zoneIndex<=6?zoneIndex:(activeStepIndex??(playerPose.nearestIndex??0));
   const label=customLabel||(String(idx+1).padStart(2,'0')+' · '+(topics[idx]?.title||'REGEN'));
-  const res=captureStepFromViewer(viewer,label);
+  const res=captureStepFromViewer(viewer,label,Number.isInteger(zoneIndex)&&zoneIndex>=0?zoneIndex:idx);
   if(!res.ok){
     toast(LIVE_LABELS.captureNeed3D);
     return;
@@ -2195,63 +3195,148 @@ function doCaptureStep(customLabel=''){
   if(fbUser)scheduleCloudBackup(true);
 }
 
-// Progress Poster & Score Card Studio
-function openStudio(defaultTab=studioTab){
-  studioTab=defaultTab;
+// Progress Poster, Dated Score Card & 4-Step January Padlet Finale Wizard
+function openStudio(defaultTab='finale'){
+  studioTab=defaultTab||'finale';
   const shots=loadCapturedShots();
   const p=computeProgress(state,language);
-  const janBoard=findPadletBoard('dec2026');
+  const localImp=computeImpactFromMaskOrCount(getLocalZoneMask(),p.completedZones);
+  const ownPlot=getOwnRentedPlot();
+  const rentedPlotLabel=ownPlot?(ownPlot.id+' · '+(ownPlot.lease?.activityTitle||pick(ownPlot.label,language))):'';
+  const {board:janBoard,isDedicatedJan}=getJanuaryPadletBoard();
+  const nowStamp=formatDateTimeStamp(Date.now(),language);
+  const schoolObj=getSchool(state.explorer.school||PARTNER_SCHOOLS[0].name);
+  const totalPts=p.score+collabWallet.bonusScore;
+  const captionLines={
+    tr:`📅 ${nowStamp} | STEMCYCLE G2B ReGen Ocak Ayı Deneyimi\n👤 @${state.explorer.username||'Guest'} (${state.explorer.firstNameInitial||'Explorer'}) · 🏫 ${schoolObj.name}\n🏆 Puan: ${totalPts} ✦ (${p.score}/280 Görev + ${collabWallet.bonusScore} 2× Bonus) · ${p.completedZones}/7 Alan\n💧 ${localImp.waterL} L Su · 🌱 ${localImp.carbonKg.toFixed(2)} kg CO₂e · 📸 ${shots.length} ekran görüntüsü\n🌐 https://stemcycle-regen-city.cloud.run`,
+    en:`📅 ${nowStamp} | STEMCYCLE G2B ReGen January Experience\n👤 @${state.explorer.username||'Guest'} (${state.explorer.firstNameInitial||'Explorer'}) · 🏫 ${schoolObj.name}\n🏆 Score: ${totalPts} ✦ (${p.score}/280 Missions + ${collabWallet.bonusScore} 2× Bonus) · ${p.completedZones}/7 Districts\n💧 ${localImp.waterL} L Water · 🌱 ${localImp.carbonKg.toFixed(2)} kg CO₂e · 📸 ${shots.length} screenshots\n🌐 https://stemcycle-regen-city.cloud.run`,
+    ro:`📅 ${nowStamp} | STEMCYCLE G2B ReGen Experiența Ianuarie\n👤 @${state.explorer.username||'Guest'} · 🏫 ${schoolObj.name}\n🏆 Scor: ${totalPts} ✦ (${p.score}/280 + ${collabWallet.bonusScore} Bonus 2×) · ${p.completedZones}/7 Zone\n💧 ${localImp.waterL} L · 🌱 ${localImp.carbonKg.toFixed(2)} kg CO₂e · 📸 ${shots.length} capturi\n🌐 https://stemcycle-regen-city.cloud.run`,
+    uk:`📅 ${nowStamp} | STEMCYCLE G2B ReGen Січневий досвід\n👤 @${state.explorer.username||'Guest'} · 🏫 ${schoolObj.name}\n🏆 Бали: ${totalPts} ✦ (${p.score}/280 + ${collabWallet.bonusScore} 2× Бонус) · ${p.completedZones}/7 зон\n💧 ${localImp.waterL} L · 🌱 ${localImp.carbonKg.toFixed(2)} kg CO₂e · 📸 ${shots.length} скріншотів\n🌐 https://stemcycle-regen-city.cloud.run`
+  }[language]||'';
+
   const janBanner=
     '<div class="rg-jan-banner">'+
-      '<div><strong>🎯 '+esc(LIVE_LABELS.janMissionTag)+':</strong> '+esc(LIVE_LABELS.janStudioBanner)+'</div>'+
-      '<button type="button" id="st-share-padlet" class="primary">'+esc(LIVE_LABELS.janSharePadlet)+'</button>'+
+      '<div><strong>🎯 '+esc(LIVE_LABELS.janMissionTag)+' · 📅 '+esc(nowStamp)+':</strong> '+esc(LIVE_LABELS.janStudioBanner)+'</div>'+
+      '<button type="button" id="st-share-padlet" class="primary">'+esc(FINALE_LABELS.openJanBtn)+'</button>'+
     '</div>';
+
+  const zoneShotChecklist=topics.map((t,idx)=>{
+    const hasShot=shots.some(s=>s.zoneIndex===idx);
+    return '<button type="button" class="rg-shot-chip'+(hasShot?' done':'')+'" data-fin-shot="'+idx+'">'+
+      '<span>'+(hasShot?'✅':'📸')+' '+String(idx+1).padStart(2,'0')+'</span>'+
+      '<small>'+esc(t.title.slice(0,16))+'</small>'+
+    '</button>';
+  }).join('');
+
+  const finaleView=
+    '<div class="rg-finale-wizard">'+
+      '<section class="rg-finale-step">'+
+        '<h3>'+esc(FINALE_LABELS.step1Title)+' <span class="rg-double-badge">'+shots.length+'/9</span></h3>'+
+        '<p class="meta">'+esc(FINALE_LABELS.step1Sub)+'</p>'+
+        '<div class="rg-shot-checklist">'+zoneShotChecklist+'</div>'+
+        '<div class="actions" style="margin-top:8px"><button type="button" id="st-capture">📸 '+esc(LIVE_LABELS.captureBtn)+'</button><button type="button" id="st-clear">'+esc(LIVE_LABELS.clearShots)+'</button></div>'+
+      '</section>'+
+      '<section class="rg-finale-step">'+
+        '<h3>'+esc(FINALE_LABELS.step2Title)+'</h3>'+
+        '<p class="meta">'+esc(FINALE_LABELS.step2Sub)+'</p>'+
+        '<div class="actions">'+
+          '<button type="button" id="st-build-score" class="primary">🏅 '+esc(LIVE_LABELS.makeScore)+'</button>'+
+          (scorePreviewUrl?'<a class="rg-ext-link" href="'+scorePreviewUrl+'" download="stemcycle-regen-score-card-'+new Date().toISOString().slice(0,10)+'.png">'+esc(LIVE_LABELS.downloadScore)+'</a>':'')+
+        '</div>'+
+        (scorePreviewUrl?'<img class="rg-studio-preview" src="'+scorePreviewUrl+'" alt="Dated score card preview">':'')+
+      '</section>'+
+      '<section class="rg-finale-step">'+
+        '<h3>'+esc(FINALE_LABELS.step3Title)+'</h3>'+
+        '<p class="meta">'+esc(FINALE_LABELS.step3Sub)+'</p>'+
+        '<div class="actions">'+
+          '<button type="button" id="st-build-poster" class="primary"'+(shots.length?'':' disabled')+'>🖼️ '+esc(LIVE_LABELS.makePoster)+'</button>'+
+          (posterPreviewUrl?'<a class="rg-ext-link" href="'+posterPreviewUrl+'" download="stemcycle-regen-poster-'+new Date().toISOString().slice(0,10)+'.jpg">'+esc(LIVE_LABELS.downloadPoster)+'</a>':'')+
+        '</div>'+
+        (posterPreviewUrl?'<img class="rg-studio-preview" src="'+posterPreviewUrl+'" alt="Dated experience poster preview">':'')+
+      '</section>'+
+      '<section class="rg-finale-step">'+
+        '<h3>'+esc(FINALE_LABELS.step4Title)+'</h3>'+
+        '<p class="meta">'+esc(FINALE_LABELS.step4Sub)+'</p>'+
+        '<textarea id="rg-finale-caption" class="rg-finale-caption" rows="4" readonly>'+esc(captionLines)+'</textarea>'+
+        '<div class="actions">'+
+          '<button type="button" id="st-copy-caption" class="primary">'+esc(FINALE_LABELS.copyBtn)+'</button>'+
+          '<button type="button" id="st-open-jan-embed">'+esc(FINALE_LABELS.openJanBtn)+'</button>'+
+          '<a class="rg-ext-link" href="'+esc(janBoard.boardUrl)+'" target="_blank" rel="noopener noreferrer">↗ '+esc(pick(janBoard.label,language))+'</a>'+
+        '</div>'+
+        (!isDedicatedJan?'<p class="meta" style="margin:6px 0 0;font-size:11px">ℹ '+esc(FINALE_LABELS.fallbackNote)+'</p>':'')+
+      '</section>'+
+    '</div>';
+
   const shotsHtml=shots.length
-    ?'<div class="rg-shots-grid">'+shots.map((s,i)=>'<figure class="rg-shot-card"><img src="'+s.url+'" alt=""><figcaption>'+(i+1)+'. '+esc(s.label)+'</figcaption></figure>').join('')+'</div>'
+    ?'<div class="rg-shots-grid">'+shots.map((s,i)=>'<figure class="rg-shot-card"><img src="'+s.url+'" alt=""><figcaption>'+(i+1)+'. '+esc(s.label)+' · '+esc(formatDateTimeStamp(s.ts,language))+'</figcaption></figure>').join('')+'</div>'
     :'<p class="empty">'+esc(LIVE_LABELS.noShots)+'</p>';
 
   const posterView=
     '<div class="actions">'+
       '<button type="button" id="st-capture" class="primary">📸 '+esc(LIVE_LABELS.captureBtn)+'</button>'+
       '<button type="button" id="st-build-poster"'+(shots.length?'':' disabled')+'>🖼️ '+esc(LIVE_LABELS.makePoster)+'</button>'+
-      (posterPreviewUrl?'<a class="rg-ext-link" href="'+posterPreviewUrl+'" download="stemcycle-regen-poster-'+new Date().toISOString().slice(0,7)+'.jpg">'+esc(LIVE_LABELS.downloadPoster)+'</a>':'')+
+      (posterPreviewUrl?'<a class="rg-ext-link" href="'+posterPreviewUrl+'" download="stemcycle-regen-poster-'+new Date().toISOString().slice(0,10)+'.jpg">'+esc(LIVE_LABELS.downloadPoster)+'</a>':'')+
       '<button type="button" id="st-clear">'+esc(LIVE_LABELS.clearShots)+'</button>'+
     '</div>'+
-    '<p class="meta">'+shots.length+'/9 '+esc(LIVE_LABELS.shotsLabel)+'</p>'+
+    '<p class="meta">'+shots.length+'/9 '+esc(LIVE_LABELS.shotsLabel)+' · 📅 '+esc(nowStamp)+'</p>'+
     (posterPreviewUrl?'<img class="rg-studio-preview" src="'+posterPreviewUrl+'" alt="Progress poster preview">':'')+
     shotsHtml;
 
   const scoreView=
     '<div class="actions">'+
       '<button type="button" id="st-build-score" class="primary">🏅 '+esc(LIVE_LABELS.makeScore)+'</button>'+
-      (scorePreviewUrl?'<a class="rg-ext-link" href="'+scorePreviewUrl+'" download="stemcycle-regen-score-card.png">'+esc(LIVE_LABELS.downloadScore)+'</a>':'')+
-      '<a class="rg-ext-link" href="'+esc(janBoard.boardUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(LIVE_LABELS.janSharePadlet)+'</a>'+
+      (scorePreviewUrl?'<a class="rg-ext-link" href="'+scorePreviewUrl+'" download="stemcycle-regen-score-card-'+new Date().toISOString().slice(0,10)+'.png">'+esc(LIVE_LABELS.downloadScore)+'</a>':'')+
+      '<a class="rg-ext-link" href="'+esc(janBoard.boardUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(FINALE_LABELS.openJanBtn)+'</a>'+
     '</div>'+
-    '<p class="meta">'+esc(p.rank)+' · '+p.completedZones+'/7 '+esc(ui.zonesDone)+' · '+p.score+'/280 ✦</p>'+
+    '<p class="meta">'+esc(p.rank)+' · '+p.completedZones+'/7 '+esc(ui.zonesDone)+' · '+totalPts+' ✦ ('+p.score+'/280 + '+collabWallet.bonusScore+' 2×) · 📅 '+esc(nowStamp)+'</p>'+
     (scorePreviewUrl?'<img class="rg-studio-preview" src="'+scorePreviewUrl+'" alt="Score card preview">':'');
 
   showWide(LIVE_LABELS.studioTitle,
     janBanner+
     '<div class="rg-padlet-tabs">'+
-      '<button type="button" data-st-tab="poster" aria-pressed="'+(studioTab==='poster')+'">'+esc(LIVE_LABELS.tabPoster)+'</button>'+
+      '<button type="button" data-st-tab="finale" aria-pressed="'+(studioTab==='finale')+'">'+esc(FINALE_LABELS.tabFinale)+'</button>'+
       '<button type="button" data-st-tab="score" aria-pressed="'+(studioTab==='score')+'">'+esc(LIVE_LABELS.tabScore)+'</button>'+
+      '<button type="button" data-st-tab="poster" aria-pressed="'+(studioTab==='poster')+'">'+esc(LIVE_LABELS.tabPoster)+'</button>'+
     '</div>'+
-    (studioTab==='poster'?posterView:scoreView)
+    (studioTab==='finale'?finaleView:studioTab==='poster'?posterView:scoreView)
   );
 
   if($('st-share-padlet'))$('st-share-padlet').onclick=()=>openPadletHub(janBoard.key);
+  if($('st-open-jan-embed'))$('st-open-jan-embed').onclick=()=>openPadletHub(janBoard.key);
+  if($('st-copy-caption'))$('st-copy-caption').onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(captionLines);
+      toast(FINALE_LABELS.copied);
+    }catch{
+      $('rg-finale-caption')?.select();
+      toast(FINALE_LABELS.copied);
+    }
+  };
   $('wide-dialog-body').querySelectorAll('[data-st-tab]').forEach(b=>{
     b.onclick=()=>openStudio(b.dataset.stTab);
   });
+  $('wide-dialog-body').querySelectorAll('[data-fin-shot]').forEach(b=>{
+    b.onclick=async()=>{
+      const idx=Number(b.dataset.finShot);
+      closeWide();
+      const v=await load();
+      v?.goto?.(idx);
+      setTimeout(()=>{
+        doCaptureStep(String(idx+1).padStart(2,'0')+' · '+(topics[idx]?.title||'REGEN'),idx);
+        openStudio('finale');
+      },520);
+    };
+  });
   if($('st-capture'))$('st-capture').onclick=()=>{
     closeWide();
-    setTimeout(()=>{doCaptureStep();openStudio('poster')},160);
+    setTimeout(()=>{doCaptureStep();openStudio(studioTab)},180);
   };
   if($('st-clear'))$('st-clear').onclick=()=>{
     clearCapturedShots();
     posterPreviewUrl='';
+    scorePreviewUrl='';
     updateProgressUI();
-    openStudio('poster');
+    openStudio(studioTab);
   };
   if($('st-build-poster'))$('st-build-poster').onclick=async()=>{
     posterPreviewUrl=await buildProgressPoster({
@@ -2259,12 +3344,16 @@ function openStudio(defaultTab=studioTab){
       explorer:state.explorer,
       explorerCode:fbExplorerCode,
       score:p.score,
+      bonusScore:collabWallet.bonusScore,
+      waterL:localImp.waterL,
+      carbonKg:localImp.carbonKg,
       rank:p.rank,
       lang:language,
       monthLabel:new Date().toISOString().slice(0,7),
-      missionTag:LIVE_LABELS.janMissionTag
+      missionTag:LIVE_LABELS.janMissionTag,
+      createdAt:Date.now()
     });
-    openStudio('poster');
+    openStudio(studioTab);
   };
   if($('st-build-score'))$('st-build-score').onclick=async()=>{
     scorePreviewUrl=await buildScoreCard({
@@ -2273,11 +3362,17 @@ function openStudio(defaultTab=studioTab){
       progress:p,
       topics,
       completedSet:p.completedSet,
+      shots:loadCapturedShots(),
       shotsCount:loadCapturedShots().length,
+      bonusScore:collabWallet.bonusScore,
+      rentedPlotLabel,
+      waterL:localImp.waterL,
+      carbonKg:localImp.carbonKg,
       lang:language,
-      missionTag:LIVE_LABELS.janMissionTag
+      missionTag:LIVE_LABELS.janMissionTag,
+      createdAt:Date.now()
     });
-    openStudio('score');
+    openStudio(studioTab);
   };
 }
 
@@ -2359,7 +3454,13 @@ function openTopic(i,keepActiveStep=false,focusStep=0){
   const allDone=computeProgress(state,language).completedZones>=7;
   const nextSubText={1:BRAND_FLOW_LABELS.nextSub1,2:BRAND_FLOW_LABELS.nextSub2,3:BRAND_FLOW_LABELS.nextSub3,4:BRAND_FLOW_LABELS.nextSub4}[zp.nextSubStep]||BRAND_FLOW_LABELS.nextSub4;
 
+  const sceneKey=ZONE_SCENE_MAP[i]||'water';
+  const sceneObj=ETWINNING_SCENES[sceneKey]||ETWINNING_SCENES.water;
   const body=
+    '<figure class="rg-scene-hero" id="zone-scene-hero" tabindex="0" role="button">'+
+      '<img src="'+esc(sceneObj.img)+'" alt="'+esc(pick(sceneObj.title,language))+'">'+
+      '<figcaption><span>'+sceneObj.icon+' <strong>'+esc(pick(sceneObj.title,language))+'</strong></span><small>'+esc(GUIDE_LABELS.muralZoom)+' ↗</small></figcaption>'+
+    '</figure>'+
     '<div class="rg-score-explainer">'+
       '<div class="rg-score-explainer-top"><span>🎯 '+esc(BRAND_FLOW_LABELS.scoreCardHeading)+' · '+esc(nextSubText)+'</span><strong>'+zp.total+'/40 ✦</strong></div>'+
       '<div class="rg-score-explainer-bar"><i style="width:'+Math.round((zp.total/40)*100)+'%"></i></div>'+
@@ -2419,6 +3520,7 @@ function openTopic(i,keepActiveStep=false,focusStep=0){
     '</div>';
 
   show(num+' · '+t.title,c.name+' · '+num+'/07 · '+zp.total+'/40 ✦',body);
+  if($('zone-scene-hero'))$('zone-scene-hero').onclick=()=>openMuralModal(sceneKey);
   const slot=$('audio-slot');
   guideReady.then(g=>{if(g&&slot?.isConnected)g.mount(slot,i+1)});
 
@@ -2473,14 +3575,25 @@ function openTopic(i,keepActiveStep=false,focusStep=0){
         '<div class="rg-auto-advance-bar">'+
           '<div><strong>✨ '+esc(BRAND_FLOW_LABELS.autoAdvTitle.replace('{num}',String(completedIdx+1).padStart(2,'0')))+'</strong><small>'+esc(msg)+'</small></div>'+
           '<div class="rg-auto-advance-actions">'+
+            '<button type="button" id="adv-snap-shot" class="snap-shot">'+esc(FINALE_LABELS.zoneShotPrompt)+'</button>'+
             '<button type="button" id="adv-go-now" class="go-now">'+esc(BRAND_FLOW_LABELS.autoAdvGoNow)+'</button>'+
             '<button type="button" id="adv-stay" class="stay-here">'+esc(BRAND_FLOW_LABELS.autoAdvStay)+'</button>'+
           '</div>'+
         '</div>';
+      if($('adv-snap-shot'))$('adv-snap-shot').onclick=async()=>{
+        clearAutoAdvanceTimer();
+        closePanel();
+        const v=await load();
+        v?.goto?.(completedIdx);
+        setTimeout(()=>{
+          doCaptureStep(String(completedIdx+1).padStart(2,'0')+' · '+(topics[completedIdx]?.title||'REGEN'),completedIdx);
+          if(allZonesFull)openStudio('finale');
+        },500);
+      };
       $('adv-go-now').onclick=async()=>{
         clearAutoAdvanceTimer();
         closePanel();
-        if(allZonesFull)openStudio('poster');
+        if(allZonesFull)openStudio('finale');
         else await goStep(nxt,false);
       };
       $('adv-stay').onclick=()=>{
@@ -2503,7 +3616,7 @@ function openTopic(i,keepActiveStep=false,focusStep=0){
       if(secs<=0){
         clearAutoAdvanceTimer();
         closePanel();
-        if(allZonesFull)openStudio('poster');
+        if(allZonesFull)openStudio('finale');
         else await goStep(nxt,false);
       }else{
         renderBar();
@@ -2583,15 +3696,15 @@ function openTopic(i,keepActiveStep=false,focusStep=0){
     closePanel();
     const v=await load();
     v?.goto(i);
-    setTimeout(()=>doCaptureStep(num+' · '+t.title),600);
+    setTimeout(()=>doCaptureStep(num+' · '+t.title,i),600);
   };
   $('cap-next-zone').onclick=async()=>{
     closePanel();
     const v=await load();
     v?.goto(i);
     setTimeout(()=>{
-      doCaptureStep(num+' · '+t.title);
-      if(i===6||allDone)openStudio('poster');
+      doCaptureStep(num+' · '+t.title,i);
+      if(i===6||allDone)openStudio('finale');
       else goStep(nextAfter(i),false);
     },550);
   };
@@ -2957,8 +4070,12 @@ $('ranking-button').onclick=()=>openCommunityModal('ranking');
 $('sidebar-community-button').onclick=()=>openCommunityModal('visitors');
 $('passport-button').onclick=openPassport;
 $('admin-button').onclick=openAdmin;
-$('studio-button').onclick=()=>openStudio('poster');
-$('sidebar-studio-button').onclick=()=>openStudio('poster');
+$('studio-button').onclick=()=>openStudio('finale');
+$('sidebar-studio-button').onclick=()=>openStudio('finale');
+if($('collab-build-btn'))$('collab-build-btn').onclick=()=>openCollabStudio('plots');
+if($('sidebar-collab-button'))$('sidebar-collab-button').onclick=()=>openCollabStudio('plots');
+if($('collab-chat-btn'))$('collab-chat-btn').onclick=()=>toggleChatDock();
+if($('sidebar-chat-button'))$('sidebar-chat-button').onclick=()=>{$('routes')?.classList.remove('open');toggleChatDock();};
 $('capture-btn').onclick=()=>doCaptureStep();
 $('map-button').onclick=openMap;
 $('padlet-hub-button').onclick=()=>openPadletHub('dec2026');
@@ -3045,7 +4162,7 @@ subscribeFirebaseState({
       }
     }
     updateProgressUI();
-    renderEntryAuthPanel();
+    if(user||wasSignedIn||!$('passport-form'))renderEntryAuthPanel();
   },
   onNotes:(notesMap)=>{
     if(fbUser){
@@ -3073,14 +4190,19 @@ subscribeFirebaseState({
 let lastPoseRedrawAt=0;
 fetchLiveStats();
 sendLiveHeartbeat();
+connectCollabStream();
 setInterval(()=>{
-  if(document.visibilityState==='visible')sendLiveHeartbeat();
+  if(document.visibilityState==='visible'){
+    sendLiveHeartbeat();
+    if(viewer)sendCollabPose(true);
+  }
 },12000);
 setInterval(()=>{
   if(document.visibilityState==='visible'&&fbUser)touchExplorerPresence(fbUser);
 },60000);
 
 renderEntryAuthPanel();
+renderEntryWorldMap();
 updateProgressUI();
 
 // Lazy-load 3D REGEN engine
@@ -3096,7 +4218,7 @@ async function load(){
       const splashStatus=$('loading-splash-status');
       if(splash)splash.hidden=false;
       if(splashStatus)splashStatus.textContent=MINIMAP_LABELS.loading;
-      const {createRegenWorld}=await import('./regen-world-engine.js?v=11.0-zoom-plan');
+      const {createRegenWorld}=await import('./regen-world-engine.js?v=13.0-collab-multiplayer');
       const p=computeProgress(state,language);
       viewer=await createRegenWorld($('world'),{
         status:text=>{
@@ -3119,6 +4241,10 @@ async function load(){
           if(a.kind==='digital-padlet')openPadletHub('dec2026');
           else if(a.kind==='digital-work')gallery.openWork(a.id);
           else if(a.kind==='topic')openTopic(a.index);
+          else if(a.kind==='mural')openMuralModal(a.id);
+          else if(a.kind==='plot')openCollabStudio('plots',a.plotId);
+          else if(a.kind==='peer')toast(COLLAB_LABELS.peerClicked+': '+getCountry(a.peer?.country).flag+' @'+(a.peer?.username||'Peer')+' · '+((a.peer?.score||0)+(a.peer?.bonusScore||0))+' ✦');
+          else if(a.kind==='placed')toast(COLLAB_LABELS.placedClicked+' @'+(a.object?.username||'Guest')+(a.object?.suggestion?' — “'+a.object.suggestion+'”':''));
         },
         near:a=>{
           const btn=$('interact');
@@ -3126,11 +4252,13 @@ async function load(){
           if(a?.kind==='topic')btn.textContent='E · '+String(a.index+1).padStart(2,'0')+' '+topics[a.index].title;
           else if(a?.kind==='digital-padlet')btn.textContent='E · '+ui.padletBtn;
           else if(a?.kind==='digital-work')btn.textContent='E · '+ui.exhibitionBtn;
+          else if(a?.kind==='mural')btn.textContent='E · '+(pick(ETWINNING_SCENES[a.id]?.title,language)||'eTwinning');
         },
         location:text=>$('location').textContent=text,
         pose:pose=>{
           playerPose=pose;
           updateWayfinder();
+          sendCollabPose(false);
           const now=performance.now();
           if(now-lastMinimapRedrawAt>160){
             lastMinimapRedrawAt=now;
@@ -3147,7 +4275,12 @@ async function load(){
           $('route-stepper').hidden=Boolean(active);
           const wt=$('world-live-telemetry');if(wt)wt.hidden=Boolean(active);
           const mm=$('world-live-minimap');if(mm)mm.hidden=Boolean(active);
-          if(active){const ov=$('overview-brand-badge');if(ov)ov.hidden=true;}
+          const tk=$('regen-live-ticker');if(tk)tk.hidden=Boolean(active);
+          const fc=$('regen-flash-card-root');if(fc)fc.hidden=Boolean(active);
+          if(active){
+            const ov=$('overview-brand-badge');if(ov)ov.hidden=true;
+            toggleChatDock(false);
+          }
         }
       },{
         modelURL:'./assets/regen-world.glb',
@@ -3176,8 +4309,11 @@ async function load(){
       if(mm){
         worldMinimapCollapsed=false;
         mm.hidden=false;
-        renderWorldLiveMinimap();
+        renderWorldLiveMinimap(true);
       }
+      guideCardOpen=window.innerWidth>920;
+      renderLiveTicker();
+      renderGuidedFlashCard();
       const wt=$('world-live-telemetry');
       if(wt){
         worldTelemetryCollapsed=window.innerWidth<=920;
@@ -3187,6 +4323,9 @@ async function load(){
       $('vr-button').disabled=!viewer.support.vr;
       $('ar-button').disabled=!viewer.support.ar;
       viewer.setActiveZone?.(activeStepIndex,p.completedSet);
+      try{syncCollabToViewer();}catch(err){console.warn('collab sync:',err);}
+      sendCollabPose(true);
+      connectCollabStream();
       renderRouteStepper();
       updateWayfinder();
       updateOverviewBrandBadge(currentWorldMode);

@@ -10,8 +10,8 @@
   <meta property="og:title" content="STEMCYCLE G2B ReGen · 3D Synthesis Cities">
   <meta property="og:description" content="Explore 7 interactive water &amp; green-to-blue districts, live city plan map, and transformed water &amp; carbon footprint.">
   <meta property="og:url" content="https://stemcycle-regen-city.cloud.run/">
-  <meta property="og:image" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg">
-  <meta property="og:image:secure_url" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg">
+  <meta property="og:image" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg?v=13">
+  <meta property="og:image:secure_url" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg?v=13">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="STEMCYCLE G2B ReGen · 3D Synthesis Cities">
   <meta name="twitter:description" content="Explore 7 interactive water &amp; green-to-blue districts, live city plan map, and transformed water &amp; carbon footprint.">
-  <meta name="twitter:image" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg">
+  <meta name="twitter:image" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg?v=13">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -30,9 +30,9 @@
   <link rel="stylesheet" href="digital-gallery.css">
   <link rel="stylesheet" href="regen.css">
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
-  <link rel="icon" type="image/png" href="/assets/regen-logo-192-v12.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="/assets/icon-512.png">
-  <link rel="apple-touch-icon" href="/assets/regen-logo-192-v12.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="https://stemcycle-regen-city.cloud.run/assets/regen-logo-192-v12.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="https://stemcycle-regen-city.cloud.run/assets/icon-512.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="https://stemcycle-regen-city.cloud.run/assets/regen-logo-192-v12.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <script type="module" src="./pwa.mjs"></script>
 </head>
@@ -71,6 +71,8 @@
       <button id="map-button" class="rg-nav-primary" type="button">🗺 Numbered map (01–07)</button>
       <button id="sidebar-community-button" class="rg-nav-community" type="button">🏆 Ranking &amp; Visitors</button>
       <button id="sidebar-studio-button" class="rg-nav-studio" type="button">📸 Poster &amp; Score Card</button>
+      <button id="sidebar-collab-button" class="rg-nav-collab" type="button">🏗️ Plots &amp; Build (2×)</button>
+      <button id="sidebar-chat-button" class="rg-nav-chat" type="button">💬 Live Chat</button>
       <a id="sidebar-topo-link" class="world-link" href="./topo-lab.html" style="background:#dff4ec;color:#0f332c;font-weight:750;border:1px solid #6ec7a7">🏔 Contour &amp; Rain Lab ↗</a>
       <button id="padlet-hub-button" class="rg-nav-padlet" type="button">▣ Padlet boards</button>
       <button id="digital-gallery-button" type="button">▣ Digital exhibition · Padlet</button>
@@ -105,6 +107,7 @@
         <div id="entry-chips" class="rg-entry-chips"></div>
         <p class="rg-entry-note" id="concept-note"></p>
       </div>
+      <div id="entry-world-map-strip" class="rg-world-map-strip"></div>
     </section>
 
     <div id="loading-splash" class="rg-loading-splash" hidden aria-live="polite">
@@ -126,8 +129,11 @@
       <button type="button" id="ov-return-walk" class="rg-ov-walk-btn">🚶 Walk</button>
     </div>
 
-    <aside id="world-live-minimap" class="rg-world-minimap" hidden aria-label="Live city plan minimap"></aside>
+    <div id="regen-live-ticker" class="rg-live-ticker" hidden aria-label="Live city activity"></div>
+    <div id="regen-flash-card-root" class="rg-fc-root" hidden></div>
+    <aside id="world-live-minimap" class="rg-world-minimap" hidden aria-label="Live city plan and world map"></aside>
     <aside id="world-live-telemetry" class="rg-world-telemetry" hidden aria-label="Live carbon and water footprint telemetry"></aside>
+    <aside id="world-chat-dock" class="rg-chat-dock" hidden aria-label="Live collaborative chat"></aside>
     <nav id="route-stepper" class="rg-stepper" hidden aria-label="Step-by-step route"></nav>
     <div id="crosshair" hidden>+</div>
     <button id="interact" class="interact" type="button" hidden>E · Open mission</button>
@@ -152,6 +158,8 @@
       <button id="zoom-in-btn" type="button" aria-label="Zoom in">＋</button>
       <button id="zoom-out-btn" type="button" aria-label="Zoom out">－</button>
       <button id="capture-btn" type="button">📸 Capture Step</button>
+      <button id="collab-build-btn" class="rg-ctrl-collab" type="button">🏗️ Plots (2×)</button>
+      <button id="collab-chat-btn" class="rg-ctrl-chat" type="button">💬 Chat</button>
       <span></span>
       <button id="music-button" type="button" aria-pressed="false">♫ Music</button>
       <button id="vr-button" type="button" disabled>VR</button>
@@ -178,6 +186,6 @@
     </dialog>
   </div>
   <audio id="ambient" src="assets/ambient-nature.mp3" autoplay loop preload="auto"></audio>
-  <script type="module" src="regen.js?v=12.0-logo-share-unified-glow"></script>
+  <script type="module" src="regen.js?v=13.2-collab-guide-realmap-scenes"></script>
 </body>
 </html>

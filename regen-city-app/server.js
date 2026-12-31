@@ -50,11 +50,39 @@ const VALID_SCHOOLS = new Set([
 ]);
 const VALID_COUNTRIES = new Set(['TR', 'RO', 'UA', 'INT']);
 const VALID_AVATARS = new Set(['drop', 'sprout', 'sensor', 'cycle', 'rain', 'builder', 'scientist', 'guardian']);
+const VALID_ROLES = new Set(['detective', 'engineer', 'designer', 'architect']);
+const VALID_MODELS = new Set([
+  'solar_tree', 'rain_collector', 'wind_turbine', 'green_bench',
+  'water_sensor', 'eco_gazebo', 'recycle_hub', 'idea_board'
+]);
+const VALID_ACTIVITY_TYPES = new Set(['water_lab', 'rain_garden', 'solar_hub', 'eco_expo', 'team_workshop']);
+const ACTIVITY_PLOTS = [
+  { id: 'P1', x: -19, z: 14.5, r: 3.2, zoneIndex: 0, rentCost: 20, label: { en: 'Circular Water Plot', tr: 'Döngüsel Su Etkinlik Alanı', ro: 'Parcelă Apă Circulară', uk: 'Ділянка кругової води' } },
+  { id: 'P2', x: -18, z: -26, r: 3.2, zoneIndex: 1, rentCost: 20, label: { en: 'Smart Lab Plot', tr: 'Akıllı Su Lab Alanı', ro: 'Parcelă Lab Inteligent', uk: 'Ділянка розумної лаб.' } },
+  { id: 'P3', x: -7.2, z: -10.5, r: 3.2, zoneIndex: 2, rentCost: 30, label: { en: 'Central Civic Plot', tr: 'Merkez Meydan Alanı', ro: 'Parcelă Piața Centrală', uk: 'Центральна площа' } },
+  { id: 'P4', x: -14.5, z: 20.5, r: 3.2, zoneIndex: 3, rentCost: 20, label: { en: 'Circular Materials Plot', tr: 'Döngüsel Malzeme Alanı', ro: 'Parcelă Materiale', uk: 'Ділянка матеріалів' } },
+  { id: 'P5', x: 18.5, z: 12.5, r: 3.2, zoneIndex: 4, rentCost: 25, label: { en: 'Smart Irrigation Plot', tr: 'Akıllı Sulama Alanı', ro: 'Parcelă Irigare', uk: 'Ділянка зрошення' } },
+  { id: 'P6', x: 24.5, z: 10, r: 3.2, zoneIndex: 5, rentCost: 25, label: { en: 'Rain Garden Plot', tr: 'Yağmur Bahçesi Alanı', ro: 'Parcelă Grădină Ploaie', uk: 'Дощовий сад' } },
+  { id: 'P7', x: 14, z: -26.5, r: 3.2, zoneIndex: 6, rentCost: 20, label: { en: 'Regenerative Plaza Plot', tr: 'Yenileyici Şehir Alanı', ro: 'Parcelă Regenerativă', uk: 'Відновлювальна площа' } }
+];
+const PLOT_BY_ID = new Map(ACTIVITY_PLOTS.map((p) => [p.id, p]));
+const PLOT_LEASE_MS = 30 * 60 * 1000;
+const COLLAB_PEER_TTL_MS = 90 * 1000;
 const SID_RE = /^[a-zA-Z0-9_-]{8,48}$/;
 const PRESENCE_TTL_MS = 90 * 1000;
 const presence = new Map();
 const recentVisitors = new Map();
 const rateBuckets = new Map();
+const collabPeers = new Map();
+const rentedPlots = new Map();
+const placedObjects = [];
+const suggestions = [];
+const chatMessages = [];
+const chatCooldowns = new Map();
+const sseClients = new Set();
+let lastPeersBroadcastAt = 0;
+let pendingPeersTimer = null;
+let collabSeq = 1;
 let totalVisits = 0;
 let todayKeyStr = new Date().toISOString().slice(0, 10);
 let todayVisits = 0;
@@ -72,7 +100,7 @@ function checkRate(ip) {
     return true;
   }
   prev.n += 1;
-  return prev.n <= 60;
+  return prev.n <= 180;
 }
 
 function cleanText(val, maxLen) {
@@ -80,6 +108,7 @@ function cleanText(val, maxLen) {
     .replace(/@/g, '')
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\b\d{6,}\b/g, '')
+    .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLen)
@@ -95,12 +124,121 @@ function publicPeerId(sid) {
   return 'p' + (h >>> 0).toString(36);
 }
 
+function hubKeyForSchool(country, school) {
+  const s = String(school || '');
+  if (s.includes('Kayaşehir') || s.includes('Silivri')) return 'istanbul';
+  if (s.includes('Canik')) return 'samsun';
+  if (s.includes('Aurel Vlaicu') || s.includes('Romania')) return 'ro_breaza';
+  if (s.includes('Ripky')) return 'ua_ripky';
+  if (country === 'TR') return 'tr_other';
+  if (country === 'RO') return 'ro_breaza';
+  if (country === 'UA') return 'ua_ripky';
+  return 'intl';
+}
+
 function prunePresence() {
   const cutoff = Date.now() - PRESENCE_TTL_MS;
   for (const [k, v] of presence.entries()) {
     if (v.lastSeen < cutoff) presence.delete(k);
   }
+  const peerCutoff = Date.now() - COLLAB_PEER_TTL_MS;
+  for (const [k, v] of collabPeers.entries()) {
+    if (v.lastSeen < peerCutoff) collabPeers.delete(k);
+  }
+  const now = Date.now();
+  for (const [plotId, lease] of rentedPlots.entries()) {
+    if (lease.expiresAt <= now) rentedPlots.delete(plotId);
+  }
 }
+
+function buildWorldMapSummary() {
+  prunePresence();
+  const out = {
+    istanbul: { online: 0, visitors: 0 },
+    samsun: { online: 0, visitors: 0 },
+    tr_other: { online: 0, visitors: 0 },
+    ro_breaza: { online: 0, visitors: 0 },
+    ua_ripky: { online: 0, visitors: 0 },
+    intl: { online: 0, visitors: 0 }
+  };
+  for (const u of presence.values()) {
+    const k = hubKeyForSchool(u.country, u.school);
+    out[k].online += 1;
+  }
+  for (const v of recentVisitors.values()) {
+    const k = hubKeyForSchool(v.country, v.school);
+    out[k].visitors += 1;
+  }
+  return out;
+}
+
+function publicPlots() {
+  prunePresence();
+  return ACTIVITY_PLOTS.map((p) => {
+    const lease = rentedPlots.get(p.id) || null;
+    if (!lease) return { ...p, rented: false, lease: null };
+    const { ownerSidHash, ...pubLease } = lease;
+    return { ...p, rented: true, lease: pubLease };
+  });
+}
+
+function publicPeers() {
+  prunePresence();
+  return Array.from(collabPeers.values()).map(({ sid, ...pub }) => pub);
+}
+
+function publicObjects() {
+  return placedObjects.map(({ ownerSidHash, ...pub }) => pub);
+}
+
+function buildCollabSnapshot() {
+  return {
+    peers: publicPeers(),
+    plots: publicPlots(),
+    objects: publicObjects(),
+    suggestions: suggestions.slice(-80),
+    chat: chatMessages.slice(-60),
+    worldMap: buildWorldMapSummary(),
+    ts: Date.now()
+  };
+}
+
+function broadcastCollab(event, data) {
+  if (!sseClients.size) return;
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of sseClients) {
+    try {
+      res.write(payload);
+    } catch {
+      sseClients.delete(res);
+    }
+  }
+}
+
+function schedulePeersBroadcast() {
+  const now = Date.now();
+  const delta = now - lastPeersBroadcastAt;
+  if (delta >= 240) {
+    lastPeersBroadcastAt = now;
+    broadcastCollab('peers', { peers: publicPeers(), worldMap: buildWorldMapSummary(), ts: now });
+  } else if (!pendingPeersTimer) {
+    pendingPeersTimer = setTimeout(() => {
+      pendingPeersTimer = null;
+      lastPeersBroadcastAt = Date.now();
+      broadcastCollab('peers', { peers: publicPeers(), worldMap: buildWorldMapSummary(), ts: lastPeersBroadcastAt });
+    }, 250 - delta);
+  }
+}
+
+setInterval(() => {
+  for (const res of sseClients) {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      sseClients.delete(res);
+    }
+  }
+}, 20000).unref();
 
 function readJsonBody(req, maxBytes = 4096) {
   return new Promise((resolve, reject) => {
@@ -222,6 +360,7 @@ function buildServerStats() {
     recent: visitors,
     leaderboard,
     schoolTotals,
+    worldMap: buildWorldMapSummary(),
     liveFootprint: {
       waterSavedL: totalWaterL,
       carbonSavedKg: Number(totalCarbonKg.toFixed(2)),
@@ -252,14 +391,330 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+
+  // ---- Real-Time Collaborative 3D Hub (SSE + REST) ----
+  if (pathname === '/api/collab/stream' && method === 'GET') {
+    if (sseClients.size >= 250) {
+      sendJson(res, 503, { error: 'too_many_clients' });
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+    res.write(`event: snapshot\ndata: ${JSON.stringify(buildCollabSnapshot())}\n\n`);
+    sseClients.add(res);
+    req.on('close', () => sseClients.delete(res));
+    req.on('error', () => sseClients.delete(res));
+    return;
+  }
+
+  if (pathname === '/api/collab/state' && method === 'GET') {
+    sendJson(res, 200, buildCollabSnapshot());
+    return;
+  }
+
+  if (pathname === '/api/collab/pose' && method === 'POST') {
+    if (!checkRate(clientIp)) {
+      sendJson(res, 429, { error: 'rate_limited' });
+      return;
+    }
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    if (!SID_RE.test(sid)) { sendJson(res, 400, { error: 'invalid_sid' }); return; }
+    const now = Date.now();
+    const id = publicPeerId(sid);
+    const username = cleanText(body?.username, 24) || 'Guest';
+    const firstNameInitial = cleanText(body?.firstNameInitial, 30) || username;
+    const country = VALID_COUNTRIES.has(body?.country) ? body.country : 'INT';
+    const avatarId = VALID_AVATARS.has(body?.avatarId) ? body.avatarId : 'drop';
+    const role = VALID_ROLES.has(body?.role) ? body.role : 'detective';
+    const school = VALID_SCHOOLS.has(body?.school) ? body.school : 'Guest / International Partner School';
+    const x = Math.max(-38, Math.min(38, Number(body?.x) || 0));
+    const y = Math.max(0, Math.min(40, Number(body?.y) || 2.12));
+    const z = Math.max(-35, Math.min(32, Number(body?.z) || -30));
+    const yaw = Number.isFinite(Number(body?.yaw)) ? Number(body.yaw) : 0;
+    const score = Math.max(0, Math.min(280, Math.floor(Number(body?.score) || 0)));
+    const bonusScore = Math.max(0, Math.min(5000, Math.floor(Number(body?.bonusScore) || 0)));
+    const zonesDone = Math.max(0, Math.min(7, Math.floor(Number(body?.zonesDone) || 0)));
+    const zoneIndex = Number.isInteger(body?.zoneIndex) && body.zoneIndex >= -1 && body.zoneIndex <= 6 ? body.zoneIndex : -1;
+    const rentedPlotId = PLOT_BY_ID.has(body?.rentedPlotId) ? body.rentedPlotId : '';
+    const guest = Boolean(body?.guest);
+
+    if (collabPeers.has(sid) || collabPeers.size < 120) {
+      collabPeers.set(sid, {
+        sid, id, username, firstNameInitial, country, school, avatarId, role,
+        x: Number(x.toFixed(2)), y: Number(y.toFixed(2)), z: Number(z.toFixed(2)), yaw: Number(yaw.toFixed(2)),
+        zoneIndex, score, bonusScore, rentedPlotId, guest, lastSeen: now
+      });
+    }
+    if (presence.has(sid) || presence.size < 300) {
+      const prev = presence.get(sid);
+      presence.set(sid, {
+        sid, id, username, firstNameInitial, avatarId, country, school,
+        score: Math.max(prev?.score || 0, score),
+        zonesDone: Math.max(prev?.zonesDone || 0, zonesDone),
+        zoneIndex,
+        zoneMask: prev?.zoneMask ?? 0,
+        waterSavedL: prev?.waterSavedL ?? 0,
+        carbonSavedKg: prev?.carbonSavedKg ?? 0,
+        guest,
+        lastSeen: now
+      });
+    }
+    schedulePeersBroadcast();
+    sendJson(res, 200, { ok: true, you: id, peerCount: collabPeers.size });
+    return;
+  }
+
+  if (pathname === '/api/collab/plot/rent' && method === 'POST') {
+    if (!checkRate(clientIp)) { sendJson(res, 429, { error: 'rate_limited' }); return; }
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    const plotId = String(body?.plotId || '');
+    const plot = PLOT_BY_ID.get(plotId);
+    if (!SID_RE.test(sid) || !plot) { sendJson(res, 400, { error: 'invalid_plot_or_sid' }); return; }
+    prunePresence();
+    const ownerHash = publicPeerId(sid);
+    const existing = rentedPlots.get(plotId);
+    if (existing && existing.ownerSidHash !== ownerHash) {
+      sendJson(res, 409, { error: 'plot_already_rented', lease: existing.activityTitle });
+      return;
+    }
+    const availablePoints = Math.max(0, Math.floor(Number(body?.availablePoints) || 0));
+    if (!existing && availablePoints < plot.rentCost) {
+      sendJson(res, 400, { error: 'insufficient_points', required: plot.rentCost });
+      return;
+    }
+    const username = cleanText(body?.username, 24) || 'Guest';
+    const country = VALID_COUNTRIES.has(body?.country) ? body.country : 'INT';
+    const school = VALID_SCHOOLS.has(body?.school) ? body.school : 'Guest / International Partner School';
+    const avatarId = VALID_AVATARS.has(body?.avatarId) ? body.avatarId : 'drop';
+    const activityTitle = cleanText(body?.activityTitle, 60) || plot.label.en;
+    const activityType = VALID_ACTIVITY_TYPES.has(body?.activityType) ? body.activityType : 'water_lab';
+    const note = cleanText(body?.note, 140);
+    const now = Date.now();
+    rentedPlots.set(plotId, {
+      ownerId: ownerHash,
+      ownerSidHash: ownerHash,
+      username,
+      country,
+      school,
+      avatarId,
+      activityTitle,
+      activityType,
+      note,
+      doubleMultiplier: 2,
+      rentedAt: now,
+      expiresAt: now + PLOT_LEASE_MS
+    });
+    const sysMsg = {
+      id: `m${collabSeq++}`,
+      ownerId: 'system',
+      username: 'REGEN',
+      country,
+      school: '',
+      avatarId: 'cycle',
+      text: `🏷️ @${username} → ${plotId} (${activityTitle}) · 2× PUAN AKTİF!`,
+      system: true,
+      ts: now
+    };
+    chatMessages.push(sysMsg);
+    while (chatMessages.length > 60) chatMessages.shift();
+    broadcastCollab('plots', { plots: publicPlots(), ts: now });
+    broadcastCollab('chat', { messages: chatMessages.slice(-60), latest: sysMsg, ts: now });
+    sendJson(res, 200, {
+      ok: true,
+      plotId,
+      cost: existing ? 0 : plot.rentCost,
+      alreadyOwned: Boolean(existing),
+      doubleMultiplier: 2,
+      plots: publicPlots()
+    });
+    return;
+  }
+
+  if (pathname === '/api/collab/plot/release' && method === 'POST') {
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    const plotId = String(body?.plotId || '');
+    if (!SID_RE.test(sid) || !PLOT_BY_ID.has(plotId)) { sendJson(res, 400, { error: 'invalid_request' }); return; }
+    const lease = rentedPlots.get(plotId);
+    if (lease && lease.ownerSidHash === publicPeerId(sid)) {
+      rentedPlots.delete(plotId);
+      broadcastCollab('plots', { plots: publicPlots(), ts: Date.now() });
+    }
+    sendJson(res, 200, { ok: true, plots: publicPlots() });
+    return;
+  }
+
+  if (pathname === '/api/collab/build' && method === 'POST') {
+    if (!checkRate(clientIp)) { sendJson(res, 429, { error: 'rate_limited' }); return; }
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    const modelType = String(body?.modelType || '');
+    if (!SID_RE.test(sid) || !VALID_MODELS.has(modelType)) { sendJson(res, 400, { error: 'invalid_model_or_sid' }); return; }
+    prunePresence();
+    const ownerHash = publicPeerId(sid);
+    const plotId = PLOT_BY_ID.has(body?.plotId) ? body.plotId : '';
+    const plot = plotId ? PLOT_BY_ID.get(plotId) : null;
+    const activeLease = plotId ? rentedPlots.get(plotId) : null;
+    const isDouble = Boolean(activeLease);
+    let x = Math.max(-36, Math.min(36, Number(body?.x) || 0));
+    let z = Math.max(-33, Math.min(30, Number(body?.z) || -18));
+    if (plot) {
+      const countInPlot = placedObjects.filter((o) => o.plotId === plotId).length;
+      const angle = (countInPlot * 1.18) % (Math.PI * 2);
+      const radius = countInPlot === 0 ? 0.65 : 1.75;
+      x = plot.x + Math.cos(angle) * radius;
+      z = plot.z + Math.sin(angle) * radius;
+    }
+    const username = cleanText(body?.username, 24) || 'Guest';
+    const country = VALID_COUNTRIES.has(body?.country) ? body.country : 'INT';
+    const school = VALID_SCHOOLS.has(body?.school) ? body.school : 'Guest / International Partner School';
+    const avatarId = VALID_AVATARS.has(body?.avatarId) ? body.avatarId : 'drop';
+    const suggestion = cleanText(body?.suggestion, 140);
+    const now = Date.now();
+    const obj = {
+      id: `o${collabSeq++}`,
+      ownerId: ownerHash,
+      ownerSidHash: ownerHash,
+      username,
+      country,
+      school,
+      avatarId,
+      modelType,
+      x: Number(x.toFixed(2)),
+      z: Number(z.toFixed(2)),
+      rotationY: Number(((Number(body?.rotationY) || 0) % (Math.PI * 2)).toFixed(2)),
+      plotId,
+      suggestion,
+      doubleAwarded: isDouble,
+      ts: now
+    };
+    placedObjects.push(obj);
+    while (placedObjects.length > 120) placedObjects.shift();
+
+    if (suggestion.length >= 2) {
+      suggestions.push({
+        id: `s${collabSeq++}`,
+        ownerId: ownerHash,
+        username,
+        country,
+        school,
+        avatarId,
+        text: suggestion,
+        plotId,
+        zoneIndex: plot ? plot.zoneIndex : -1,
+        doubleAwarded: isDouble,
+        ts: now
+      });
+      while (suggestions.length > 80) suggestions.shift();
+      broadcastCollab('suggestions', { suggestions: suggestions.slice(-80), ts: now });
+    }
+    const { ownerSidHash, ...pubObj } = obj;
+    const pointsAwarded = isDouble ? 30 : 15;
+    broadcastCollab('objects', { objects: publicObjects(), latest: pubObj, ts: now });
+    sendJson(res, 200, { ok: true, object: pubObj, pointsAwarded, doubleAwarded: isDouble });
+    return;
+  }
+
+  if (pathname === '/api/collab/build/delete' && method === 'POST') {
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    const id = String(body?.id || '');
+    if (!SID_RE.test(sid) || !id) { sendJson(res, 400, { error: 'invalid_request' }); return; }
+    const ownerHash = publicPeerId(sid);
+    const idx = placedObjects.findIndex((o) => o.id === id && o.ownerSidHash === ownerHash);
+    if (idx >= 0) {
+      placedObjects.splice(idx, 1);
+      broadcastCollab('objects', { objects: publicObjects(), ts: Date.now() });
+    }
+    sendJson(res, 200, { ok: true, objects: publicObjects() });
+    return;
+  }
+
+  if (pathname === '/api/collab/suggest' && method === 'POST') {
+    if (!checkRate(clientIp)) { sendJson(res, 429, { error: 'rate_limited' }); return; }
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    const text = cleanText(body?.text, 160);
+    if (!SID_RE.test(sid) || text.length < 2) { sendJson(res, 400, { error: 'invalid_suggestion' }); return; }
+    prunePresence();
+    const plotId = PLOT_BY_ID.has(body?.plotId) ? body.plotId : '';
+    const isDouble = Boolean(plotId && rentedPlots.get(plotId));
+    const zoneIndex = Number.isInteger(body?.zoneIndex) && body.zoneIndex >= -1 && body.zoneIndex <= 6 ? body.zoneIndex : -1;
+    const now = Date.now();
+    const item = {
+      id: `s${collabSeq++}`,
+      ownerId: publicPeerId(sid),
+      username: cleanText(body?.username, 24) || 'Guest',
+      country: VALID_COUNTRIES.has(body?.country) ? body.country : 'INT',
+      school: VALID_SCHOOLS.has(body?.school) ? body.school : 'Guest / International Partner School',
+      avatarId: VALID_AVATARS.has(body?.avatarId) ? body.avatarId : 'drop',
+      text,
+      plotId,
+      zoneIndex,
+      doubleAwarded: isDouble,
+      ts: now
+    };
+    suggestions.push(item);
+    while (suggestions.length > 80) suggestions.shift();
+    broadcastCollab('suggestions', { suggestions: suggestions.slice(-80), latest: item, ts: now });
+    sendJson(res, 200, { ok: true, item, pointsAwarded: isDouble ? 20 : 10, doubleAwarded: isDouble });
+    return;
+  }
+
+  if (pathname === '/api/collab/chat' && method === 'POST') {
+    if (!checkRate(clientIp)) { sendJson(res, 429, { error: 'rate_limited' }); return; }
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    const text = cleanText(body?.text, 160);
+    if (!SID_RE.test(sid) || text.length < 1) { sendJson(res, 400, { error: 'invalid_message' }); return; }
+    const now = Date.now();
+    const lastChat = chatCooldowns.get(sid) || 0;
+    if (now - lastChat < 900) { sendJson(res, 429, { error: 'chat_cooldown' }); return; }
+    chatCooldowns.set(sid, now);
+    if (chatCooldowns.size > 300) {
+      for (const [k, t] of chatCooldowns.entries()) {
+        if (now - t > 60000) chatCooldowns.delete(k);
+      }
+    }
+    const message = {
+      id: `m${collabSeq++}`,
+      ownerId: publicPeerId(sid),
+      username: cleanText(body?.username, 24) || 'Guest',
+      country: VALID_COUNTRIES.has(body?.country) ? body.country : 'INT',
+      school: VALID_SCHOOLS.has(body?.school) ? body.school : 'Guest / International Partner School',
+      avatarId: VALID_AVATARS.has(body?.avatarId) ? body.avatarId : 'drop',
+      text,
+      system: false,
+      ts: now
+    };
+    chatMessages.push(message);
+    while (chatMessages.length > 60) chatMessages.shift();
+    broadcastCollab('chat', { messages: chatMessages.slice(-60), latest: message, ts: now });
+    sendJson(res, 200, { ok: true, message });
+    return;
+  }
+
   if (pathname === '/api/live/stats' && method === 'GET') {
     sendJson(res, 200, buildServerStats());
     return;
   }
 
   if (pathname === '/api/live/heartbeat' && method === 'POST') {
-    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
-    if (!checkRate(ip)) {
+    if (!checkRate(clientIp)) {
       sendJson(res, 429, { error: 'rate_limited' });
       return;
     }
@@ -355,6 +810,7 @@ const server = http.createServer(async (req, res) => {
       zoneCounts: stats.zoneCounts,
       totalVisits: stats.totalVisits,
       todayVisits: stats.todayVisits,
+      worldMap: stats.worldMap,
       liveFootprint: stats.liveFootprint
     });
     return;
@@ -364,7 +820,10 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const sid = String(body?.sid || '');
-      if (SID_RE.test(sid)) presence.delete(sid);
+      if (SID_RE.test(sid)) {
+        presence.delete(sid);
+        if (collabPeers.delete(sid)) schedulePeersBroadcast();
+      }
     } catch {
       // Ignore malformed beacon
     }

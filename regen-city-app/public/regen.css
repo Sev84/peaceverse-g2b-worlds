@@ -3241,24 +3241,31 @@ body.regen .rg-mm-foot small {
 
 /* Compact desktop bottom toolbar so it clears minimap + console pad */
 body.regen.in-3d .controls {
-  padding: 6px;
+  padding: 5px 6px;
   gap: 2px;
 }
 
 body.regen.in-3d .controls button {
-  font-size: 11px;
-  padding: 7px 8px;
+  font-size: 10.6px;
+  padding: 6px 7px;
 }
 
 body.regen.in-3d .controls #zoom-in-btn,
 body.regen.in-3d .controls #zoom-out-btn {
-  padding: 7px 7px;
+  padding: 6px 7px;
   font-weight: 800;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 /* Desktop in-3D: single-row compact header & keep sidebar cleanly above bottom-left live minimap */
 @media (min-width: 921px) {
+  body.regen.in-3d .controls {
+    left: auto;
+    right: 18px;
+    transform: none;
+    max-width: calc(100vw - 280px);
+    flex-wrap: nowrap;
+  }
   body.regen.in-3d header {
     height: 64px;
     padding: 8px 14px;
@@ -3524,6 +3531,13 @@ body.regen.in-3d .controls #zoom-out-btn {
   body.regen.in-3d .rg-mm-btn {
     padding: 2px 5px;
     font-size: 8.8px;
+  }
+  body.regen.in-3d .rg-mm-tab {
+    padding: 2px 6px;
+    font-size: 9px;
+  }
+  body.regen.in-3d #mm-plan-btn {
+    display: none;
   }
   body.regen.in-3d #joystick.rg-console-pad {
     right: 8px;
@@ -3997,4 +4011,912 @@ body.regen.in-3d #interact {
     grid-template-columns: 1fr;
   }
 }
+
+/* === v13 Real-Time Collaborative City, Rentable 2x Plots, Live Chat, World Map & Dated Finale === */
+body.regen .rg-world-map-strip {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(7, 30, 29, 0.96), rgba(9, 44, 58, 0.96));
+  border: 1.5px solid rgba(110, 227, 178, 0.45);
+  color: #f4f7f2;
+  display: grid;
+  gap: 8px;
+}
+
+body.regen .rg-wm-strip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+body.regen .rg-wm-strip-head strong {
+  display: block;
+  font-size: 13.5px;
+  color: #ffffff;
+}
+
+body.regen .rg-wm-strip-head small {
+  display: block;
+  font-size: 11px;
+  color: #b7ded2;
+  margin-top: 2px;
+}
+
+body.regen .rg-wm-strip-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+body.regen .rg-wm-me-pill,
+body.regen .rg-wm-stat-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+body.regen .rg-wm-me-pill {
+  background: #b53810;
+  border: 1.5px solid #ffd28c;
+  color: #ffffff;
+}
+
+body.regen .rg-wm-stat-pill {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(110, 227, 178, 0.45);
+  color: #d7f8e9;
+}
+
+body.regen .rg-wm-strip-svg {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(229, 198, 126, 0.42);
+  background: #0a2431;
+}
+
+body.regen .rg-wm-strip-svg svg,
+body.regen .rg-mm-svg-wrap.world svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Minimap Plan / World tabs */
+body.regen .rg-mm-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(0, 0, 0, 0.28);
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 227, 178, 0.3);
+}
+
+body.regen .rg-mm-tabs button {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #cce7dc;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+body.regen .rg-mm-tabs button.active {
+  background: #178c68;
+  color: #ffffff;
+}
+
+body.regen .rg-mm-svg-wrap.world {
+  background: #0a2431;
+}
+
+/* Sidebar & Controls Collab/Chat buttons (NO backdrop-filter in 3D!) */
+body.regen .routes .rg-nav-collab {
+  background: #fff3d1;
+  color: #4f3404;
+  border: 1px solid #d9b04c;
+  font-weight: 800;
+  margin-bottom: 5px;
+  padding: 9px 10px;
+  font-size: 12.5px;
+}
+
+body.regen .routes .rg-nav-chat {
+  background: #dff4f7;
+  color: #0b414a;
+  border: 1px solid #67bac8;
+  font-weight: 800;
+  margin-bottom: 5px;
+  padding: 9px 10px;
+  font-size: 12.5px;
+}
+
+body.regen .controls .rg-ctrl-collab {
+  background: #5b3a05;
+  color: #ffe9a8;
+  border: 1px solid #e5b84c;
+  font-weight: 800;
+}
+
+body.regen .controls .rg-ctrl-chat {
+  background: #0e4a54;
+  color: #c8f5ff;
+  border: 1px solid #48c9d9;
+  font-weight: 800;
+}
+
+/* Live Collaborative Chat Dock (opaque dark surface, ZERO backdrop-filter!) */
+body.regen .rg-chat-dock {
+  position: fixed;
+  right: 18px;
+  bottom: 84px;
+  width: 312px;
+  max-height: 368px;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  border-radius: 15px;
+  background: rgba(10, 34, 31, 0.96);
+  border: 1.5px solid rgba(90, 218, 210, 0.6);
+  color: #f4f7f2;
+  box-shadow: 0 14px 32px rgba(3, 12, 12, 0.48);
+  overflow: hidden;
+}
+
+body.regen .rg-chat-dock[hidden] {
+  display: none !important;
+}
+
+body.regen .rg-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 11px;
+  background: #0d443c;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+}
+
+body.regen .rg-chat-head small {
+  color: #9ff0cc;
+  font-weight: 600;
+}
+
+body.regen .rg-chat-head button {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+body.regen .rg-chat-peers {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+body.regen .rg-chat-peer {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d6f7ea;
+  white-space: nowrap;
+}
+
+body.regen .rg-chat-messages {
+  flex: 1;
+  min-height: 110px;
+  max-height: 195px;
+  overflow-y: auto;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+body.regen .rg-chat-msg {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
+body.regen .rg-chat-msg.me {
+  background: rgba(23, 140, 104, 0.42);
+  border-color: rgba(110, 232, 180, 0.55);
+}
+
+body.regen .rg-chat-msg.sys {
+  background: rgba(145, 96, 12, 0.4);
+  border-color: rgba(255, 214, 102, 0.55);
+}
+
+body.regen .rg-chat-msg-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: #ffe39e;
+}
+
+body.regen .rg-chat-msg-head small {
+  color: #b7d7cc;
+}
+
+body.regen .rg-chat-msg p {
+  margin: 2px 0 0;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+body.regen .rg-chat-empty {
+  margin: 12px 0;
+  text-align: center;
+  font-size: 11px;
+  color: #b2d4c8;
+}
+
+body.regen .rg-chat-quick {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 5px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+body.regen .rg-chat-quick button {
+  padding: 3px 7px;
+  font-size: 9.8px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 227, 178, 0.4);
+  background: rgba(255, 255, 255, 0.08);
+  color: #dff7ec;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+body.regen .rg-chat-form {
+  display: flex;
+  gap: 6px;
+  padding: 7px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+body.regen .rg-chat-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.96);
+  color: #0e2e2a;
+  font-size: 12px;
+}
+
+body.regen .rg-chat-form button {
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid #6de6b0;
+  background: #178c68;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Collaborative Plots, Eco-Model Builder & Suggestions Modal */
+body.regen .rg-collab-kpi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: #eaf5ef;
+  border: 1px solid #b5d4c3;
+  font-size: 12.5px;
+  color: #123630;
+}
+
+body.regen .rg-double-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #5b3a05;
+  color: #ffe799;
+  font-size: 11px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+body.regen .rg-double-mini {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #5b3a05;
+  color: #ffe799;
+  font-size: 9.5px;
+  font-weight: 850;
+}
+
+body.regen .rg-collab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 10px;
+}
+
+body.regen .rg-plot-card {
+  display: grid;
+  gap: 7px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: #ffffff;
+  border: 1.5px solid #bdd4c7;
+}
+
+body.regen .rg-plot-card.mine {
+  background: #e9faf2;
+  border-color: #149b6d;
+}
+
+body.regen .rg-plot-card.busy {
+  background: #fff9e8;
+  border-color: #d9a73e;
+}
+
+body.regen .rg-plot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #0e322c;
+}
+
+body.regen .rg-plot-status {
+  font-size: 11px;
+  color: #3d6357;
+}
+
+body.regen .rg-plot-card input,
+body.regen .rg-plot-card select,
+body.regen .rg-build-form input,
+body.regen .rg-build-form select,
+body.regen .rg-build-form textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid #b4ccc0;
+  font-size: 12px;
+  color: #11342e;
+  background: #fff;
+}
+
+body.regen .rg-model-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+body.regen .rg-model-card {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 9px 6px;
+  border-radius: 12px;
+  border: 1.5px solid #c3d6cb;
+  background: #f5faf7;
+  color: #123630;
+  cursor: pointer;
+}
+
+body.regen .rg-model-card span {
+  font-size: 22px;
+}
+
+body.regen .rg-model-card strong {
+  font-size: 11px;
+  text-align: center;
+}
+
+body.regen .rg-model-card.active {
+  background: #dff6ec;
+  border-color: #0f8a60;
+  box-shadow: 0 0 0 2px rgba(15, 138, 96, 0.22);
+}
+
+body.regen .rg-build-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f2f8f5;
+  border: 1px solid #c4d8cc;
+}
+
+body.regen .rg-build-form label span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #214e44;
+  margin-bottom: 3px;
+}
+
+body.regen .rg-live-obj-list,
+body.regen .rg-sugg-list {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+body.regen .rg-live-obj-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #d1e0d7;
+  font-size: 12px;
+}
+
+body.regen .rg-sugg-item {
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: #fff;
+  border: 1px solid #cbdcd2;
+  font-size: 12px;
+}
+
+body.regen .rg-sugg-item p {
+  margin: 4px 0 0;
+  color: #1c3f38;
+}
+
+/* 4-Step Dated Finale Wizard */
+body.regen .rg-finale-wizard {
+  display: grid;
+  gap: 11px;
+}
+
+body.regen .rg-finale-step {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px solid #c4d8cc;
+}
+
+body.regen .rg-finale-step h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: #0e332d;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.regen .rg-shot-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+body.regen .rg-shot-chip {
+  display: grid;
+  gap: 2px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1.5px solid #bfd2c8;
+  background: #f4f9f6;
+  color: #123630;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.regen .rg-shot-chip.done {
+  background: #e1f6eb;
+  border-color: #159467;
+}
+
+body.regen .rg-shot-chip span {
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+body.regen .rg-shot-chip small {
+  font-size: 9.8px;
+  color: #46695e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.regen .rg-finale-caption {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid #b4ccc0;
+  padding: 8px 10px;
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+  background: #f5faf7;
+  color: #0f332c;
+  margin: 4px 0 8px;
+  resize: vertical;
+}
+
+body.regen .rg-auto-advance-actions .snap-shot {
+  background: #145e49;
+  color: #fff2c2;
+  border: 1px solid #e5c67e;
+  font-weight: 800;
+}
+
+/* Mobile & narrow viewport adjustments for v13 */
+@media (max-width: 920px) {
+  body.regen .rg-chat-dock {
+    top: 102px;
+    bottom: 58px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: none;
+  }
+  body.regen .rg-model-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.regen .rg-mm-tabs button {
+    padding: 2px 5px;
+    font-size: 9px;
+  }
+  body.regen:not(.in-3d) .rg-world-map-strip {
+    padding: 9px 10px;
+  }
+  body.regen:not(.in-3d) .rg-wm-strip-head strong {
+    font-size: 12px;
+  }
+  body.regen:not(.in-3d) .rg-wm-strip-head small {
+    font-size: 10px;
+  }
+  body.regen.in-3d #controls .rg-ctrl-collab,
+  body.regen.in-3d #controls .rg-ctrl-chat {
+    font-size: 10px;
+    padding: 5px 7px;
+  }
+}
+
+/* === v13.2 PEACEVERSE-Inspired Live Ticker, Guided Flash-Card, Natural Earth Map & eTwinning Scenes === */
+body.regen .live-map .mp-s {
+  paint-order: stroke;
+  stroke: #071b22;
+  stroke-width: 3px;
+}
+
+body.regen .rg-live-ticker {
+  position: fixed;
+  top: 56px;
+  left: 0;
+  right: 0;
+  height: 24px;
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  background: rgba(7, 28, 26, 0.96);
+  border-bottom: 1px solid rgba(229, 198, 126, 0.32);
+  color: #e6f6ef;
+  font-size: 11px;
+  overflow: hidden;
+}
+
+body.regen .rg-live-ticker[hidden] {
+  display: none !important;
+}
+
+body.regen .rg-tk-live {
+  flex-shrink: 0;
+  padding: 0 9px;
+  font-size: 9.5px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  color: #7df7c2;
+  background: rgba(12, 56, 46, 0.98);
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  border-right: 1px solid rgba(110, 227, 178, 0.25);
+}
+
+body.regen .rg-tk-track {
+  flex: 1;
+  overflow: hidden;
+}
+
+body.regen .rg-tk-move {
+  display: inline-flex;
+  gap: 28px;
+  white-space: nowrap;
+  padding-left: 16px;
+  animation: rgTickerScroll linear infinite;
+}
+
+body.regen .rg-live-ticker:hover .rg-tk-move {
+  animation-play-state: paused;
+}
+
+@keyframes rgTickerScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+body.regen .rg-tk-item {
+  font-weight: 600;
+  color: #eef9f4;
+}
+
+/* Shift stepper slightly downward in 3D so live ticker never collides */
+body.regen.in-3d .rg-stepper {
+  top: 86px;
+}
+
+/* Guided Flash-Card (ZERO backdrop-filter for crisp SwiftShader & mobile FPS) */
+body.regen .rg-fc-root {
+  position: fixed;
+  left: 16px;
+  top: 148px;
+  z-index: 18;
+  width: min(326px, calc(100vw - 32px));
+}
+
+body.regen .rg-fc-root[hidden] {
+  display: none !important;
+}
+
+body.regen .rg-fc-pill {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1.5px solid #e5c67e;
+  background: rgba(10, 34, 31, 0.95);
+  color: #fff4cf;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(4, 15, 14, 0.36);
+}
+
+body.regen .rg-flash-card {
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: rgba(10, 34, 31, 0.95);
+  border: 1.5px solid #e5c67e;
+  color: #f4f7f2;
+  box-shadow: 0 12px 30px rgba(3, 12, 12, 0.42);
+}
+
+body.regen .rg-fc-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+}
+
+body.regen .rg-fc-step {
+  font-weight: 850;
+  color: #ffe399;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.regen .rg-fc-meta {
+  margin-left: auto;
+  color: #a7e4cc;
+  font-weight: 700;
+}
+
+body.regen .rg-fc-x {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0;
+  font-size: 14px;
+}
+
+body.regen .rg-fc-prog {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  margin: 6px 0 8px;
+}
+
+body.regen .rg-fc-prog i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4be0a2, #ffd970);
+}
+
+body.regen .rg-fc-body {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+body.regen .rg-fc-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: rgba(229, 198, 126, 0.2);
+  border: 1px solid rgba(229, 198, 126, 0.52);
+  flex-shrink: 0;
+}
+
+body.regen .rg-fc-body h3 {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  color: #fff6dc;
+}
+
+body.regen .rg-fc-body ol {
+  margin: 0;
+  padding-left: 15px;
+  font-size: 11px;
+  line-height: 1.38;
+  color: #d6ede5;
+}
+
+body.regen .rg-fc-body li + li {
+  margin-top: 2px;
+}
+
+body.regen .rg-fc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+body.regen .rg-fc-btn {
+  padding: 4px 7px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(20, 62, 56, 0.92);
+  color: #f4f7f2;
+  font-size: 10.5px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+body.regen .rg-fc-btn.primary {
+  border-color: #6df2bc;
+  background: #147a58;
+  color: #ffffff;
+}
+
+body.regen .rg-fc-btn.gold {
+  margin-left: auto;
+  border-color: #ffe28a;
+  background: linear-gradient(135deg, #c9922c, #f0cf7b);
+  color: #1c2419;
+  font-weight: 850;
+}
+
+@media (min-width: 921px) {
+  body.regen.in-3d .rg-fc-root {
+    left: 298px;
+    top: 148px;
+    width: 356px;
+  }
+  body.regen .rg-fc-actions {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+}
+
+/* Realistic eTwinning Transformation Scene Hero inside missions & mural dialog */
+body.regen .rg-scene-hero {
+  margin: 0 0 10px;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 1.5px solid #b5d4c3;
+  background: #0e2e2a;
+  cursor: pointer;
+}
+
+body.regen .rg-scene-hero img {
+  display: block;
+  width: 100%;
+  max-height: 168px;
+  object-fit: cover;
+}
+
+body.regen .rg-scene-hero figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #e4f5ed;
+}
+
+body.regen .rg-mural-modal-fig {
+  margin: 0 0 10px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid #bfd6c9;
+  background: #0e2e2a;
+}
+
+body.regen .rg-mural-modal-fig img {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  object-fit: cover;
+}
+
+body.regen .rg-mural-modal-fig figcaption {
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #eef8f3;
+}
+
+@media (max-width: 920px) {
+  body.regen .rg-live-ticker {
+    top: 50px;
+    height: 20px;
+    font-size: 9.8px;
+  }
+  body.regen.in-3d .rg-stepper {
+    top: 74px;
+  }
+  body.regen .rg-fc-root {
+    left: 8px;
+    top: 140px;
+    width: auto;
+    max-width: calc(100vw - 16px);
+  }
+  body.regen .rg-flash-card {
+    width: calc(100vw - 16px);
+  }
+}
+
+
 

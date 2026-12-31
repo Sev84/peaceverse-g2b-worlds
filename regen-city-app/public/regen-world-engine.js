@@ -1161,7 +1161,7 @@ export async function createRegenWorld(host,callbacks,config={}){
     lastHoverCheck=now;
     const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
     ray.setFromCamera(ndc,camera);
-    const over=ray.intersectObjects(targets,false).find(h=>h.distance<(h.object.userData.action?.kind==='topic'?30:14));
+    const over=ray.intersectObjects([...targets,...collabTargets],false).find(h=>{const k=h.object.userData.action?.kind;return h.distance<(k==='topic'?30:k==='plot'||k==='placed'||k==='peer'||k==='mural'?34:14)});
     renderer.domElement.style.cursor=over?'pointer':'grab';
    }
    return;
@@ -1182,9 +1182,9 @@ export async function createRegenWorld(host,callbacks,config={}){
   if(mode==='walk'&&wasDragging&&moved<6&&!paused&&!session){
    const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
    ray.setFromCamera(ndc,camera);
-   const hit=ray.intersectObjects(targets,false).find(h=>{
+   const hit=ray.intersectObjects([...targets,...collabTargets],false).find(h=>{
     const kind=h.object.userData.action?.kind;
-    return h.distance<(kind==='topic'?30:14);
+    return h.distance<(kind==='topic'?30:kind==='plot'||kind==='placed'||kind==='peer'||kind==='mural'?34:14);
    });
    if(hit){activate(hit.object.userData.action);return;}
    const pt=new THREE.Vector3();
@@ -1392,6 +1392,480 @@ export async function createRegenWorld(host,callbacks,config={}){
   });
  }
 
+ // Real-time collaborative multiplayer layer (avatars, rentable activity plots P1-P7, eco-models & idea boards)
+ const PEER_COLORS={detective:'#00d2a0',engineer:'#38bdf8',designer:'#f472b6',architect:'#fbbf24'};
+ const FLAG_EMOJI={TR:'🇹🇷',RO:'🇷🇴',UA:'🇺🇦',INT:'🌍'};
+ const peerGroup=new THREE.Group();
+ const plotGroup=new THREE.Group();
+ const buildGroup=new THREE.Group();
+ world.add(plotGroup,buildGroup,peerGroup);
+ const collabTargets=[];
+ const peerMeshes=new Map();
+ const spinningRotors=[];
+ const sensorLeds=[];
+ let lastPlotsSig='';
+ let lastObjectsSig='';
+
+ function rebuildCollabTargets(){
+  collabTargets.length=0;
+  for(const grp of [plotGroup,buildGroup,peerGroup]){
+   grp.traverse(o=>{
+    if(o.userData?.action)collabTargets.push(o);
+   });
+  }
+ }
+
+ function makeCollabSprite(title,sub='',bg='#0b2b27',border='#ffd670',scaleX=3.2,scaleY=1.02){
+  const cv=document.createElement('canvas');
+  cv.width=512;cv.height=160;
+  const cx=cv.getContext('2d');
+  cx.fillStyle=bg;
+  cx.beginPath();
+  cx.roundRect(10,14,492,132,28);
+  cx.fill();
+  cx.lineWidth=6;
+  cx.strokeStyle=border;
+  cx.stroke();
+  cx.textAlign='center';
+  cx.fillStyle='#ffffff';
+  cx.font='800 38px system-ui,sans-serif';
+  cx.fillText(String(title||'').slice(0,26),256,sub?72:94);
+  if(sub){
+   cx.fillStyle='#d9f7e8';
+   cx.font='600 25px system-ui,sans-serif';
+   cx.fillText(String(sub).slice(0,34),256,118);
+  }
+  const tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false});
+  const sp=new THREE.Sprite(mat);
+  sp.scale.set(scaleX,scaleY,1);
+  return sp;
+ }
+
+ function makeIdeaBoardTex(text,author){
+  const cv=document.createElement('canvas');
+  cv.width=512;cv.height=320;
+  const cx=cv.getContext('2d');
+  cx.fillStyle='#f7f3e4';
+  cx.fillRect(0,0,512,320);
+  cx.strokeStyle='#155e4a';
+  cx.lineWidth=16;
+  cx.strokeRect(8,8,496,304);
+  cx.fillStyle='#134a3c';
+  cx.fillRect(16,16,480,56);
+  cx.fillStyle='#ffe28a';
+  cx.font='800 28px system-ui,sans-serif';
+  cx.fillText('💡 @'+String(author||'Guest').slice(0,22),32,54);
+  cx.fillStyle='#0d2b26';
+  cx.font='700 27px system-ui,sans-serif';
+  const words=String(text||'Eco Idea').split(/\s+/);
+  let line='',y=124,lines=0;
+  for(const w of words){
+   const test=line?line+' '+w:w;
+   if(cx.measureText(test).width>440&&line){
+    cx.fillText(line,34,y);y+=36;line=w;
+    if(++lines>=4)break;
+   }else{line=test;}
+  }
+  if(line&&lines<5)cx.fillText(line,34,y);
+  const tex=new THREE.CanvasTexture(cv);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  return tex;
+ }
+
+ function buildEcoModelMesh(modelType,item){
+  const g=new THREE.Group();
+  const darkMetal=new THREE.MeshStandardMaterial({color:'#243537',roughness:0.45,metalness:0.65});
+  const whiteMat=new THREE.MeshStandardMaterial({color:'#eef5f4',roughness:0.32,metalness:0.1});
+  const woodMat=new THREE.MeshStandardMaterial({color:'#8b5a2b',roughness:0.78});
+  const leafMat=new THREE.MeshStandardMaterial({color:'#229954',roughness:0.68});
+  const solarMat=new THREE.MeshStandardMaterial({color:'#124a8c',emissive:'#08224a',emissiveIntensity:0.3,roughness:0.22,metalness:0.6});
+
+  if(modelType==='solar_tree'){
+   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.18,2.4,10),darkMetal);
+   trunk.position.y=1.2;g.add(trunk);
+   for(let k=0;k<4;k++){
+    const ang=(k*Math.PI)/2+0.4;
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(0.95,0.06,0.68),solarMat);
+    arm.position.set(Math.cos(ang)*0.58,2.35+(k%2)*0.12,Math.sin(ang)*0.58);
+    arm.rotation.y=-ang;arm.rotation.z=0.3;
+    g.add(arm);
+   }
+  }else if(modelType==='rain_collector'){
+   const base=new THREE.Mesh(new THREE.CylinderGeometry(0.76,0.82,0.18,16),darkMetal);
+   base.position.y=0.09;g.add(base);
+   const tank=new THREE.Mesh(new THREE.CylinderGeometry(0.68,0.68,1.75,18),new THREE.MeshStandardMaterial({color:'#38a3d1',transparent:true,opacity:0.86,roughness:0.2,metalness:0.15}));
+   tank.position.y=1.05;g.add(tank);
+   for(const ry of [0.55,1.15,1.72]){
+    const hoop=new THREE.Mesh(new THREE.TorusGeometry(0.69,0.035,8,20).rotateX(Math.PI/2),darkMetal);
+    hoop.position.y=ry;g.add(hoop);
+   }
+   const funnel=new THREE.Mesh(new THREE.CylinderGeometry(0.84,0.22,0.34,16),whiteMat);
+   funnel.position.y=2.08;g.add(funnel);
+  }else if(modelType==='wind_turbine'){
+   const mast=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.18,3.6,12),whiteMat);
+   mast.position.y=1.8;g.add(mast);
+   const nac=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.26,0.58),whiteMat);
+   nac.position.set(0,3.62,0.06);g.add(nac);
+   const rotor=new THREE.Group();
+   rotor.position.set(0,3.62,0.36);
+   const hub=new THREE.Mesh(new THREE.SphereGeometry(0.11,10,10),new THREE.MeshStandardMaterial({color:'#ffaa33',roughness:0.35}));
+   rotor.add(hub);
+   for(let b=0;b<3;b++){
+    const bladeWrap=new THREE.Group();
+    bladeWrap.rotation.z=(b*Math.PI*2)/3;
+    const blade=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.25,0.03),whiteMat);
+    blade.position.y=0.68;
+    bladeWrap.add(blade);
+    rotor.add(bladeWrap);
+   }
+   rotor.userData.rotor=true;
+   g.add(rotor);
+  }else if(modelType==='green_bench'){
+   for(const lx of [-0.72,0.72]){
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.44,0.46),darkMetal);
+    leg.position.set(lx,0.22,0);g.add(leg);
+   }
+   const seat=new THREE.Mesh(new THREE.BoxGeometry(1.72,0.09,0.5),woodMat);
+   seat.position.set(0,0.47,0);g.add(seat);
+   const back=new THREE.Mesh(new THREE.BoxGeometry(1.72,0.42,0.07),woodMat);
+   back.position.set(0,0.76,-0.22);back.rotation.x=-0.12;g.add(back);
+   const planter=new THREE.Mesh(new THREE.BoxGeometry(0.54,0.46,0.54),woodMat);
+   planter.position.set(1.22,0.23,0);g.add(planter);
+   const bush=new THREE.Mesh(new THREE.DodecahedronGeometry(0.32,0),leafMat);
+   bush.position.set(1.22,0.62,0);g.add(bush);
+  }else if(modelType==='water_sensor'){
+   const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.09,2.15,10),darkMetal);
+   pole.position.y=1.07;g.add(pole);
+   const box=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.56,0.34),whiteMat);
+   box.position.set(0,1.52,0);g.add(box);
+   const cap=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.05,0.48),solarMat);
+   cap.position.set(0,2.18,0);cap.rotation.x=0.28;g.add(cap);
+   const led=new THREE.Mesh(new THREE.SphereGeometry(0.11,12,12),new THREE.MeshStandardMaterial({color:'#00f5b8',emissive:'#00f5b8',emissiveIntensity:1.5,toneMapped:false}));
+   led.position.set(0,1.58,0.22);led.userData.led=true;g.add(led);
+  }else if(modelType==='eco_gazebo'){
+   for(const [cx,cz] of [[-0.95,-0.95],[0.95,-0.95],[-0.95,0.95],[0.95,0.95]]){
+    const col=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.09,2.2,8),woodMat);
+    col.position.set(cx,1.1,cz);g.add(col);
+   }
+   const roof=new THREE.Mesh(new THREE.BoxGeometry(2.55,0.22,2.55),leafMat);
+   roof.position.y=2.28;g.add(roof);
+   const rim=new THREE.Mesh(new THREE.BoxGeometry(2.68,0.1,2.68),new THREE.MeshStandardMaterial({color:'#d9b86c',roughness:0.4,metalness:0.5}));
+   rim.position.y=2.16;g.add(rim);
+  }else if(modelType==='recycle_hub'){
+   const pad=new THREE.Mesh(new THREE.BoxGeometry(2.15,0.12,0.86),new THREE.MeshStandardMaterial({color:'#8b9d96',roughness:0.8}));
+   pad.position.y=0.06;g.add(pad);
+   [['#2563eb',-0.66],['#16a34a',0],['#eab308',0.66]].forEach(([col,bx])=>{
+    const bin=new THREE.Mesh(new THREE.BoxGeometry(0.54,0.98,0.56),new THREE.MeshStandardMaterial({color:col,roughness:0.45}));
+    bin.position.set(bx,0.61,0);g.add(bin);
+   });
+  }else{
+   // idea_board
+   for(const px of [-0.95,0.95]){
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.08,2.25,8),woodMat);
+    post.position.set(px,1.12,0);g.add(post);
+   }
+   const boardTex=makeIdeaBoardTex(item?.suggestion||'Eco Idea',item?.username||'Guest');
+   const board=new THREE.Mesh(new THREE.BoxGeometry(2.1,1.3,0.12),[woodMat,woodMat,woodMat,woodMat,new THREE.MeshBasicMaterial({map:boardTex}),woodMat]);
+   board.position.set(0,1.62,0);g.add(board);
+  }
+
+  // Golden 2x bonus ground halo when placed inside a rented plot
+  if(item?.doubleAwarded){
+   const ring=new THREE.Mesh(new THREE.RingGeometry(0.75,1.02,28).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:'#ffd65a',side:THREE.DoubleSide,transparent:true,opacity:0.85,toneMapped:false}));
+   ring.position.y=0.05;g.add(ring);
+  }
+
+  const labelSp=makeCollabSprite(
+   (item?.doubleAwarded?'2× ':'')+'@'+(item?.username||'Guest'),
+   item?.suggestion||String(modelType||'').replace('_',' '),
+   item?.doubleAwarded?'#4f3404':'#0b2b27',
+   item?.doubleAwarded?'#ffd966':'#52e6b0',
+   2.5,0.78
+  );
+  labelSp.position.set(0,modelType==='wind_turbine'?4.85:3.1,0);
+  g.add(labelSp);
+
+  // Invisible (zero-opacity, NOT visible=false) hit cylinder so raycaster picks it easily
+  const hit=new THREE.Mesh(
+   new THREE.CylinderGeometry(1.15,1.15,3.2,10),
+   new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})
+  );
+  hit.position.y=1.5;
+  hit.userData.action={kind:'placed',object:item};
+  g.add(hit);
+  return g;
+ }
+
+ function syncPeers(peers=[],selfId=''){
+  const alive=new Set();
+  for(const p of peers){
+   if(!p||!p.id||p.id===selfId)continue;
+   alive.add(p.id);
+   const gx=Number(p.x)||0;
+   const gz=Number(p.z)||0;
+   const gy=groundHeight(gx,gz,meta);
+   let entry=peerMeshes.get(p.id);
+   if(!entry){
+    const grp=new THREE.Group();
+    const roleCol=PEER_COLORS[p.role]||'#00d2a0';
+    const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.32,0.72,6,12),new THREE.MeshStandardMaterial({color:roleCol,roughness:0.35,metalness:0.15}));
+    body.position.y=0.88;grp.add(body);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(0.28,14,14),new THREE.MeshStandardMaterial({color:'#f6dec4',roughness:0.65}));
+    head.position.y=1.68;grp.add(head);
+    const visor=new THREE.Mesh(new THREE.BoxGeometry(0.38,0.12,0.14),new THREE.MeshStandardMaterial({color:'#0f2f2b',emissive:'#00f5b8',emissiveIntensity:0.4}));
+    visor.position.set(0,1.7,-0.22);grp.add(visor);
+    const pack=new THREE.Mesh(new THREE.BoxGeometry(0.38,0.48,0.18),new THREE.MeshStandardMaterial({color:'#ffd65a',roughness:0.4}));
+    pack.position.set(0,1.02,0.34);grp.add(pack);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(0.45,0.68,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:roleCol,side:THREE.DoubleSide,transparent:true,opacity:0.85,toneMapped:false}));
+    ring.position.y=0.05;grp.add(ring);
+    const flag=FLAG_EMOJI[p.country]||'🌍';
+    const tag=makeCollabSprite(flag+' @'+String(p.username||'Peer'),(p.score||0)+(p.bonusScore||0)+' ✦','#0b2b27',roleCol,2.55,0.8);
+    tag.position.set(0,2.55,0);grp.add(tag);
+    const hit=new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.75,2.4,10),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
+    hit.position.y=1.15;hit.userData.action={kind:'peer',peer:p};grp.add(hit);
+    grp.position.set(gx,gy,gz);
+    grp.rotation.y=Number(p.yaw)||0;
+    peerGroup.add(grp);
+    entry={grp,hit,ring,tag,targetX:gx,targetY:gy,targetZ:gz,targetYaw:Number(p.yaw)||0,phase:Math.random()*6.28};
+    peerMeshes.set(p.id,entry);
+   }else{
+    entry.targetX=gx;entry.targetY=gy;entry.targetZ=gz;entry.targetYaw=Number(p.yaw)||0;
+    entry.hit.userData.action={kind:'peer',peer:p};
+   }
+  }
+  for(const [id,entry] of peerMeshes.entries()){
+   if(!alive.has(id)){
+    peerGroup.remove(entry.grp);
+    disposeGroup(entry.grp);
+    peerMeshes.delete(id);
+   }
+  }
+  rebuildCollabTargets();
+ }
+
+ function syncPlots(plots=[],selfId=''){
+  const sig=plots.map(p=>p.id+':'+(p.rented?(p.lease?.ownerId||'')+':'+(p.lease?.activityTitle||''):'free')).join('|')+'#'+selfId;
+  if(sig===lastPlotsSig)return;
+  lastPlotsSig=sig;
+  disposeGroup(plotGroup);
+  for(const p of plots){
+   const gy=groundHeight(p.x,p.z,meta);
+   const g=new THREE.Group();
+   g.position.set(p.x,gy+0.03,p.z);
+   const isMine=Boolean(p.rented&&selfId&&p.lease?.ownerId===selfId);
+   const col=isMine?'#00f5b8':p.rented?'#ffb938':'#38bdf8';
+   const disc=new THREE.Mesh(new THREE.CircleGeometry(p.r,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:p.rented?0.3:0.18,side:THREE.DoubleSide,depthWrite:false}));
+   disc.userData.action={kind:'plot',plotId:p.id};
+   g.add(disc);
+   const ring=new THREE.Mesh(new THREE.RingGeometry(p.r-0.18,p.r+0.06,36).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.95,side:THREE.DoubleSide,toneMapped:false}));
+   ring.position.y=0.02;g.add(ring);
+   for(let k=0;k<4;k++){
+    const a=(k*Math.PI)/2+Math.PI/4;
+    const bollard=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,0.85,8),new THREE.MeshStandardMaterial({color:'#1c3533',emissive:col,emissiveIntensity:0.55,roughness:0.4}));
+    bollard.position.set(Math.cos(a)*(p.r-0.05),0.42,Math.sin(a)*(p.r-0.05));
+    g.add(bollard);
+   }
+   const spTitle=p.rented?(p.id+' · 2× @'+String(p.lease?.username||'Team')):(p.id+' · '+p.rentCost+' ✦ (2×)');
+   const spSub=p.rented?String(p.lease?.activityTitle||'Active Plot'):String(p.label?.tr||p.label?.en||'Activity Plot');
+   const sp=makeCollabSprite(spTitle,spSub,isMine?'#0c4f3d':p.rented?'#5b3a05':'#10374c',col,3.5,1.08);
+   sp.position.set(0,3.25,0);sp.userData.action={kind:'plot',plotId:p.id};
+   g.add(sp);
+   plotGroup.add(g);
+  }
+  rebuildCollabTargets();
+ }
+
+ function syncPlacedObjects(objects=[]){
+  const sig=objects.map(o=>o.id+':'+(o.modelType||'')+':'+(o.suggestion||'')).join('|');
+  if(sig===lastObjectsSig)return;
+  lastObjectsSig=sig;
+  spinningRotors.length=0;
+  sensorLeds.length=0;
+  disposeGroup(buildGroup);
+  for(const o of objects){
+   const gy=groundHeight(o.x,o.z,meta);
+   const m=buildEcoModelMesh(o.modelType,o);
+   m.position.set(o.x,gy,o.z);
+   m.rotation.y=Number(o.rotationY)||0;
+   m.traverse(child=>{
+    if(child.userData?.rotor)spinningRotors.push(child);
+    if(child.userData?.led)sensorLeds.push(child);
+   });
+   buildGroup.add(m);
+  }
+  rebuildCollabTargets();
+ }
+
+ function gotoCoords(x,z,lookX,lookZ){
+  walkTarget=null;
+  const tx=THREE.MathUtils.clamp(Number(x)||0,-36,36);
+  const tz=THREE.MathUtils.clamp(Number(z)||0,-33,30);
+  const lx=Number.isFinite(Number(lookX))?Number(lookX):tx;
+  const lz=Number.isFinite(Number(lookZ))?Number(lookZ):tz;
+  const cx=THREE.MathUtils.clamp(tx,-36,36);
+  const cz=THREE.MathUtils.clamp(tz+6.8,-33,31);
+  const gy=groundHeight(cx,cz,meta);
+  const ly=groundHeight(lx,lz,meta)+1.3;
+  setMode('walk');
+  look([cx,gy+meta.eyeHeight,cz],[lx,ly,lz]);
+  saveWalkPose();
+  emitPose();
+ }
+
+ function tickCollab(tSec,dt){
+  const alpha=Math.min(1,dt*8);
+  for(const entry of peerMeshes.values()){
+   entry.grp.position.x+=(entry.targetX-entry.grp.position.x)*alpha;
+   entry.grp.position.y+=(entry.targetY-entry.grp.position.y)*alpha;
+   entry.grp.position.z+=(entry.targetZ-entry.grp.position.z)*alpha;
+   let dyaw=entry.targetYaw-entry.grp.rotation.y;
+   while(dyaw>Math.PI)dyaw-=Math.PI*2;
+   while(dyaw<-Math.PI)dyaw+=Math.PI*2;
+   entry.grp.rotation.y+=dyaw*alpha;
+   entry.tag.position.y=2.55+Math.sin(tSec*2.5+entry.phase)*0.08;
+   entry.ring.scale.setScalar(0.95+Math.sin(tSec*3.2+entry.phase)*0.12);
+  }
+  for(const rotor of spinningRotors)rotor.rotation.z-=dt*3.2;
+  for(const rotor of sceneryRotors)rotor.rotation.z-=dt*1.15;
+  const ledPulse=0.6+Math.sin(tSec*5.2)*0.9;
+  for(const led of sensorLeds)led.material.emissiveIntensity=Math.max(0.2,ledPulse);
+ }
+
+ const sceneryRotors=[];
+ function addSceneryAndMurals(){
+  // Scenic undulating emerald hills ring & coastal blue water band framing the outer city horizon
+  const sceneryGrp=new THREE.Group();
+  sceneryGrp.name='REGEN Coastal Scenery & Murals';
+  const coastalRing=new THREE.Mesh(
+   new THREE.RingGeometry(92,260,56).rotateX(-Math.PI/2),
+   new THREE.MeshStandardMaterial({color:'#1d7391',roughness:0.28,metalness:0.22})
+  );
+  coastalRing.position.y=-0.09;
+  sceneryGrp.add(coastalRing);
+
+  const hillMatA=new THREE.MeshStandardMaterial({color:'#4c8357',roughness:0.95});
+  const hillMatB=new THREE.MeshStandardMaterial({color:'#3e744e',roughness:0.96});
+  for(let i=0;i<18;i++){
+   const ang=(i/18)*Math.PI*2+0.15;
+   const dist=74+(i%3)*12;
+   const rx=Math.cos(ang)*dist;
+   const rz=Math.sin(ang)*dist;
+   const h=3.8+(i%4)*1.65;
+   const rad=14+(i%3)*4.5;
+   const mound=new THREE.Mesh(new THREE.SphereGeometry(rad,14,10),i%2===0?hillMatA:hillMatB);
+   mound.scale.set(1.5,h/rad,1.15);
+   mound.position.set(rx,-1.2,rz);
+   mound.rotation.y=-ang;
+   sceneryGrp.add(mound);
+  }
+
+  // Lightweight 20-tree outer perimeter woodland ring (shared geometries/materials, zero extra shader permutations)
+  const treeCount=20;
+  const trunkGeo=new THREE.CylinderGeometry(0.18,0.3,3.2,6);
+  const lowCanopyGeo=new THREE.DodecahedronGeometry(2.1,0);
+  const topCanopyGeo=new THREE.DodecahedronGeometry(1.55,0);
+  const trunkMat=new THREE.MeshStandardMaterial({color:'#5b4432',roughness:0.94});
+  const lowCanopyMat=new THREE.MeshStandardMaterial({color:'#2f6c45',roughness:0.9});
+  const topCanopyMat=new THREE.MeshStandardMaterial({color:'#438756',roughness:0.88});
+  for(let i=0;i<treeCount;i++){
+   const ang=(i/treeCount)*Math.PI*2+0.12;
+   const dist=42+(i%4)*4.8;
+   const tx=Math.cos(ang)*dist;
+   const tz=Math.sin(ang)*dist;
+   const sc=0.88+(i%3)*0.18;
+   const trunk=new THREE.Mesh(trunkGeo,trunkMat);
+   trunk.position.set(tx,1.5*sc,tz);
+   trunk.rotation.set(0,ang,0);
+   trunk.scale.setScalar(sc);
+   trunk.castShadow=trunk.receiveShadow=false;
+   const lowC=new THREE.Mesh(lowCanopyGeo,lowCanopyMat);
+   lowC.position.set(tx,3.7*sc,tz);
+   lowC.rotation.set(0.12,ang*1.7,0.08);
+   lowC.scale.set(sc*1.12,sc*0.95,sc*1.12);
+   lowC.castShadow=lowC.receiveShadow=false;
+   const topC=new THREE.Mesh(topCanopyGeo,topCanopyMat);
+   topC.position.set(tx+0.18,5.15*sc,tz-0.14);
+   topC.rotation.set(-0.1,ang*2.3,0.14);
+   topC.scale.set(sc*1.02,sc*0.92,sc*1.02);
+   topC.castShadow=topC.receiveShadow=false;
+   sceneryGrp.add(trunk,lowC,topC);
+  }
+
+  // 5 tall coastal eco wind turbines spinning gently beyond the walkable perimeter
+  const towerMat=new THREE.MeshStandardMaterial({color:'#edf5f4',roughness:0.35,metalness:0.15});
+  const hubMat=new THREE.MeshStandardMaterial({color:'#d9b86c',roughness:0.35,metalness:0.4});
+  const turbineSpots=[[-52,-46,0.6],[52,-42,-0.5],[58,18,-1.2],[-56,30,1.1],[12,56,0.1]];
+  for(const [tx,tz,rotY] of turbineSpots){
+   const tg=new THREE.Group();
+   tg.position.set(tx,0,tz);
+   tg.rotation.y=rotY;
+   const tower=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.62,15.5,12),towerMat);
+   tower.position.y=7.75;tg.add(tower);
+   const nac=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.8,1.9),towerMat);
+   nac.position.set(0,15.55,0.15);tg.add(nac);
+   const rotor=new THREE.Group();
+   rotor.position.set(0,15.55,1.12);
+   rotor.add(new THREE.Mesh(new THREE.SphereGeometry(0.38,10,10),hubMat));
+   for(let b=0;b<3;b++){
+    const bw=new THREE.Group();
+    bw.rotation.z=(b*Math.PI*2)/3;
+    const bl=new THREE.Mesh(new THREE.BoxGeometry(0.34,5.4,0.09),towerMat);
+    bl.position.y=2.85;bw.add(bl);rotor.add(bw);
+   }
+   sceneryRotors.push(rotor);
+   tg.add(rotor);
+   sceneryGrp.add(tg);
+  }
+
+  // 4 illuminated open-air eTwinning Transformation Murals facing the central plazas
+  const oakMat=new THREE.MeshStandardMaterial({color:'#233b34',roughness:0.65,metalness:0.15});
+  const goldMat=new THREE.MeshStandardMaterial({color:'#d9b86c',roughness:0.36,metalness:0.55});
+  const muralDefs=[
+   {id:'water',x:-27,z:21,tex:'./assets/scenes/scene-water.jpg',title:'💧 Water Transformation'},
+   {id:'energy',x:28,z:-22,tex:'./assets/scenes/scene-energy.jpg',title:'⚡ Clean Energy City'},
+   {id:'materials',x:-27,z:-18,tex:'./assets/scenes/scene-materials.jpg',title:'♻️ Circular Materials'},
+   {id:'careers',x:28,z:22,tex:'./assets/scenes/scene-careers.jpg',title:'👩‍🔬 Green–Blue Careers'}
+  ];
+  for(const m of muralDefs){
+   const gy=groundHeight(m.x,m.z,meta);
+   const mg=new THREE.Group();
+   mg.position.set(m.x,gy,m.z);
+   mg.lookAt(0,gy,0);
+   const plinth=new THREE.Mesh(new THREE.BoxGeometry(6.0,0.45,0.68),oakMat);
+   plinth.position.y=0.22;mg.add(plinth);
+   for(const sx of [-2.85,2.85]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.24,3.85,0.28),oakMat);
+    post.position.set(sx,1.92,0);mg.add(post);
+   }
+   const topBar=new THREE.Mesh(new THREE.BoxGeometry(6.1,0.22,0.42),goldMat);
+   topBar.position.set(0,3.82,0);mg.add(topBar);
+   const backing=new THREE.Mesh(new THREE.BoxGeometry(5.58,3.2,0.16),oakMat);
+   backing.position.set(0,2.14,0);mg.add(backing);
+   const picMat=new THREE.MeshBasicMaterial({color:'#e8f2ee',side:THREE.FrontSide});
+   texLoader.load(m.tex,t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=maxAniso;picMat.map=t;picMat.needsUpdate=true;});
+   const front=new THREE.Mesh(new THREE.PlaneGeometry(5.38,3.02),picMat);
+   front.position.set(0,2.14,0.09);
+   front.userData.action={kind:'mural',id:m.id};
+   mg.add(front);
+   targets.push(front);
+   const backPic=new THREE.Mesh(new THREE.PlaneGeometry(5.38,3.02),picMat);
+   backPic.position.set(0,2.14,-0.09);
+   backPic.rotation.y=Math.PI;
+   backPic.userData.action={kind:'mural',id:m.id};
+   mg.add(backPic);
+   targets.push(backPic);
+   const cap=makeCollabSprite(m.title,'eTwinning · Click to view','#0d332d','#e6c882',3.2,0.88);
+   cap.position.set(0,4.45,0);cap.userData.action={kind:'mural',id:m.id};
+   mg.add(cap);
+   targets.push(cap);
+   sceneryGrp.add(mg);
+  }
+  world.add(sceneryGrp);
+ }
+ addSceneryAndMurals();
+
  let last=performance.now(),lastNear=0,lastPose=0;
  renderer.setAnimationLoop((now,frame)=>{
   const dt=Math.min((now-last)/1000,.05);
@@ -1429,6 +1903,7 @@ export async function createRegenWorld(host,callbacks,config={}){
   waterMat.roughness=0.11+Math.sin(now*0.0018)*0.035;
   canalNS.position.y=0.06+Math.sin(now*0.0014)*0.012;
   canalEW.position.y=0.065+Math.cos(now*0.0014)*0.012;
+  tickCollab(tSec,dt);
 
   if(!session){
    if(mode==='walk'&&!paused){
@@ -1514,7 +1989,8 @@ export async function createRegenWorld(host,callbacks,config={}){
  emitPose();
 
  return {
-  support,meta,setMode,togglePlanMode,zoomBy,goto,walkTo,nudgeMove,interact,setPaused,setCompletedZones,setActiveZone,captureFrame,
+  support,meta,setMode,togglePlanMode,zoomBy,goto,gotoCoords,walkTo,nudgeMove,interact,setPaused,setCompletedZones,setActiveZone,captureFrame,
+  syncPeers,syncPlots,syncPlacedObjects,
   startXR,endXR:()=>xrController.end(),isXR:()=>xrMode==='immersive-vr',
   showXRPanel,clearXRPanel,
   setMove:(key,value)=>keys[key]=value,
