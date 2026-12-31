@@ -3598,3 +3598,403 @@ body.regen.in-3d .controls #zoom-out-btn {
     display: none;
   }
 }
+
+/* ============================================================
+   v12: Unified Glowing User & Guest Entry Hub Below Video,
+        Glowing Clickable Targets & Compact Mobile Entry Header
+   ============================================================ */
+@keyframes rgGlowEmerald {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(91, 212, 155, 0.72), 0 0 18px rgba(42, 224, 150, 0.52), 0 8px 20px rgba(8, 48, 36, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(132, 245, 194, 0.92), 0 0 30px rgba(56, 242, 168, 0.85), 0 10px 26px rgba(8, 48, 36, 0.34);
+  }
+}
+
+@keyframes rgGlowGold {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(235, 192, 92, 0.82), 0 0 18px rgba(245, 204, 96, 0.52), 0 8px 20px rgba(45, 32, 6, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(255, 224, 130, 0.98), 0 0 30px rgba(255, 213, 98, 0.85), 0 10px 26px rgba(45, 32, 6, 0.28);
+  }
+}
+
+@keyframes rgGlowPrimary {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(107, 227, 170, 0.65), 0 0 14px rgba(66, 214, 180, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 3.5px rgba(229, 198, 126, 0.95), 0 0 24px rgba(91, 212, 155, 0.78);
+  }
+}
+
+body.regen .welcome.rg-entry {
+  grid-template-columns: 1.08fr 0.92fr;
+  align-items: start;
+  padding: 16px 18px;
+  gap: 16px;
+}
+
+/* Keep desktop entry header single-row so passport badge never overlaps welcome card */
+@media (min-width: 921px) {
+  body.regen:not(.in-3d) header {
+    height: 64px;
+    padding: 8px 14px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  body.regen:not(.in-3d) .brand {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  body.regen:not(.in-3d) .brand-logo {
+    width: 38px;
+    height: 38px;
+  }
+  body.regen:not(.in-3d) .brand > span {
+    font-size: 13.5px;
+  }
+  body.regen:not(.in-3d) .header-actions {
+    flex-wrap: nowrap;
+    gap: 5px;
+    min-width: 0;
+  }
+  body.regen:not(.in-3d) .rg-lang-group {
+    gap: 2px;
+    padding: 2px;
+    flex-shrink: 0;
+  }
+  body.regen:not(.in-3d) .rg-lang-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  body.regen:not(.in-3d) #online-pill,
+  body.regen:not(.in-3d) #header-music-button,
+  body.regen:not(.in-3d) #ranking-button,
+  body.regen:not(.in-3d) #studio-button,
+  body.regen:not(.in-3d) #admin-button,
+  body.regen:not(.in-3d) #help-button {
+    padding: 5px 8px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  body.regen:not(.in-3d) #passport-button {
+    padding: 4px 9px 4px 5px;
+    font-size: 11px;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 205px;
+    overflow: hidden;
+  }
+  body.regen:not(.in-3d) #passport-button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 92px;
+  }
+  body.regen:not(.in-3d) #passport-button small {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  body.regen:not(.in-3d) .welcome.rg-entry {
+    top: 53%;
+    max-height: calc(100dvh - 82px);
+  }
+  body.regen:not(.in-3d) .rg-entry-brand img {
+    width: 46px;
+    height: 46px;
+  }
+  body.regen:not(.in-3d) .welcome.rg-entry h1 {
+    font-size: clamp(22px, 2.15vw, 30px);
+    line-height: 1.06;
+  }
+  body.regen:not(.in-3d) .rg-entry-intro {
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  body.regen:not(.in-3d) .rg-entry-lang .rg-lang-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  body.regen:not(.in-3d) .rg-tutorial-card {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  body.regen:not(.in-3d) #entry-tutorial-video {
+    max-height: 164px;
+    object-fit: cover;
+  }
+}
+
+body.regen .rg-entry-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.regen .rg-entry-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+body.regen .rg-entry-main .rg-entry-form {
+  position: static;
+  top: auto;
+  padding: 12px 14px;
+  gap: 8px;
+  border: 2px solid rgba(229, 198, 126, 0.82);
+  box-shadow: 0 0 24px rgba(91, 212, 155, 0.26), 0 12px 30px rgba(4, 18, 16, 0.35);
+}
+
+body.regen .rg-unified-hub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body.regen .rg-unified-hub-head .rg-entry-online {
+  margin-bottom: 0;
+}
+
+body.regen .rg-hub-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  color: #124d3f;
+  letter-spacing: 0.01em;
+}
+
+body.regen .rg-unified-login-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+body.regen .rg-unified-cta {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.15s ease;
+}
+
+body.regen .rg-unified-cta:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+body.regen .rg-unified-cta strong {
+  font-size: 13px;
+  font-weight: 850;
+  line-height: 1.2;
+}
+
+body.regen .rg-unified-cta small {
+  font-size: 10.2px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+body.regen .rg-glow-cta-guest {
+  border: 2px solid #7ff2be;
+  background: linear-gradient(135deg, #106447 0%, #1d9a6a 58%, #13785a 100%);
+  color: #ffffff;
+  animation: rgGlowEmerald 2.2s ease-in-out infinite;
+}
+
+body.regen .rg-glow-cta-guest strong {
+  color: #ffffff;
+}
+
+body.regen .rg-glow-cta-guest small {
+  color: #e2fbf0;
+}
+
+body.regen .rg-glow-cta-user {
+  border: 2px solid #eab74d;
+  background: linear-gradient(135deg, #ffffff 0%, #fff8e2 100%);
+  color: #123630;
+  animation: rgGlowGold 2.2s ease-in-out infinite;
+}
+
+body.regen .rg-glow-cta-user strong {
+  color: #0e322b;
+}
+
+body.regen .rg-glow-cta-user small {
+  color: #445f56;
+}
+
+body.regen .rg-unified-user-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+body.regen .rg-unified-signed {
+  border: 1.5px solid #59c990;
+  background: #e4f7ee;
+  color: #0d4b31;
+  cursor: default;
+}
+
+body.regen .rg-glow-cta-primary {
+  border: 2px solid #74e6b4 !important;
+  background: linear-gradient(135deg, #0d3a31 0%, #186452 60%, #114c3f 100%) !important;
+  color: #ffffff !important;
+  animation: rgGlowPrimary 2.4s ease-in-out infinite;
+}
+
+body.regen .rg-entry-actions #welcome-gallery {
+  grid-column: auto;
+}
+
+/* Subtle glow highlight on primary clickable actions inside 3D */
+body.regen.in-3d #rs-open,
+body.regen.in-3d #rs-next,
+body.regen.in-3d #interact {
+  animation: rgGlowPrimary 2.5s ease-in-out infinite;
+}
+
+/* Compact mobile entry header + single-column layout so Video + Glowing Login/Guest Hub fit above fold */
+@media (max-width: 920px) {
+  body.regen:not(.in-3d) header {
+    padding: 6px 10px;
+    min-height: 50px;
+    height: 50px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  body.regen:not(.in-3d) .brand {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  body.regen:not(.in-3d) .brand-logo {
+    width: 32px;
+    height: 32px;
+  }
+  body.regen:not(.in-3d) .brand > span {
+    font-size: 12px;
+    line-height: 1.05;
+  }
+  body.regen:not(.in-3d) .header-actions {
+    width: auto;
+    margin-left: auto;
+    flex-wrap: nowrap;
+    gap: 5px;
+    justify-content: flex-end;
+  }
+  body.regen:not(.in-3d) #lang-pills,
+  body.regen:not(.in-3d) #ranking-button,
+  body.regen:not(.in-3d) #studio-button,
+  body.regen:not(.in-3d) #passport-button,
+  body.regen:not(.in-3d) #admin-button,
+  body.regen:not(.in-3d) #help-button {
+    display: none !important;
+  }
+  body.regen:not(.in-3d) #online-pill,
+  body.regen:not(.in-3d) #header-music-button,
+  body.regen:not(.in-3d) #routes-toggle {
+    padding: 4px 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  body.regen:not(.in-3d) .welcome.rg-entry {
+    grid-template-columns: 1fr;
+    margin: 6px auto 16px;
+    padding: 10px 11px;
+    gap: 10px;
+  }
+  body.regen:not(.in-3d) .rg-entry-main {
+    gap: 7px;
+  }
+  body.regen:not(.in-3d) .rg-entry-brand {
+    gap: 9px;
+  }
+  body.regen:not(.in-3d) .rg-entry-brand img {
+    width: 38px;
+    height: 38px;
+  }
+  body.regen:not(.in-3d) .rg-entry-left .eyebrow {
+    font-size: 8.5px;
+  }
+  body.regen:not(.in-3d) .welcome.rg-entry h1 {
+    font-size: 19px;
+    line-height: 1.08;
+    margin-top: 2px;
+  }
+  body.regen:not(.in-3d) .rg-entry-intro {
+    font-size: 11.5px;
+    line-height: 1.32;
+  }
+  body.regen:not(.in-3d) .rg-entry-lang {
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  body.regen:not(.in-3d) .rg-entry-lang .rg-lang-btn {
+    padding: 4px 7px;
+    font-size: 10.5px;
+    flex-shrink: 0;
+  }
+  body.regen:not(.in-3d) .rg-tutorial-card {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  body.regen:not(.in-3d) .rg-tut-head strong {
+    font-size: 11.5px;
+  }
+  body.regen:not(.in-3d) .rg-tut-head small {
+    display: none;
+  }
+  body.regen:not(.in-3d) #entry-tutorial-video {
+    max-height: 148px;
+    object-fit: cover;
+  }
+  body.regen:not(.in-3d) .rg-tut-caption-bar {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  body.regen:not(.in-3d) .rg-tut-caption-text {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+  body.regen:not(.in-3d) .rg-entry-main .rg-entry-form {
+    padding: 10px 10px;
+    gap: 7px;
+  }
+  body.regen:not(.in-3d) .rg-hub-kicker {
+    font-size: 10px;
+  }
+  body.regen:not(.in-3d) .rg-unified-login-bar {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  body.regen:not(.in-3d) .rg-unified-cta {
+    padding: 9px 9px;
+  }
+  body.regen:not(.in-3d) .rg-unified-cta strong {
+    font-size: 11.8px;
+  }
+  body.regen:not(.in-3d) .rg-unified-cta small {
+    font-size: 9.4px;
+  }
+}
+
+@media (max-width: 340px) {
+  body.regen .rg-unified-login-bar {
+    grid-template-columns: 1fr;
+  }
+}
+

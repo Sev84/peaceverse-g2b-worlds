@@ -627,7 +627,12 @@ const BRAND_FLOW_LABELS={
     step1Short:'Read & listen',
     step2Short:'Activity',
     step3Short:'Team',
-    step4Short:'Share'
+    step4Short:'Share',
+    entryHubKicker:'✨ Choose How to Enter · Click a Glowing Button',
+    guestBtnTitle:'🚀 Guest Entry',
+    guestBtnDesc:'No login · 1-click 3D test',
+    userBtnTitle:'User Sign-In',
+    userBtnDesc:'Google · Save score to Firebase'
   },
   tr:{
     posterBadge:'Seçilen Proje Posteri & Logosu',
@@ -661,7 +666,12 @@ const BRAND_FLOW_LABELS={
     step1Short:'Oku ve dinle',
     step2Short:'Etkinlik',
     step3Short:'Ekip',
-    step4Short:'Paylaş'
+    step4Short:'Paylaş',
+    entryHubKicker:'✨ Girişini Seç · Parlayan Düğmeye Tıkla & Başla',
+    guestBtnTitle:'🚀 Misafir Girişi',
+    guestBtnDesc:'Kayıtsız · Tek tıkla 3B dene',
+    userBtnTitle:'Kullanıcı Girişi',
+    userBtnDesc:'Google · Puanın Firebase’e kaydolur'
   },
   ro:{
     posterBadge:'Posterul & Logo-ul Selectat',
@@ -695,7 +705,12 @@ const BRAND_FLOW_LABELS={
     step1Short:'Citește',
     step2Short:'Activitate',
     step3Short:'Echipă',
-    step4Short:'Distribuie'
+    step4Short:'Distribuie',
+    entryHubKicker:'✨ Alege Modul de Intrare · Apasă un Buton Luminos',
+    guestBtnTitle:'🚀 Intrare Oaspete',
+    guestBtnDesc:'Fără cont · Test 3D cu 1 click',
+    userBtnTitle:'Conectare Utilizator',
+    userBtnDesc:'Google · Salvează scorul în Firebase'
   },
   uk:{
     posterBadge:'Обраний постер і логотип проєкту',
@@ -729,7 +744,12 @@ const BRAND_FLOW_LABELS={
     step1Short:'Читати',
     step2Short:'Активність',
     step3Short:'Команда',
-    step4Short:'Поділитися'
+    step4Short:'Поділитися',
+    entryHubKicker:'✨ Оберіть Вхід · Натисніть підсвічену кнопку',
+    guestBtnTitle:'🚀 Вхід Гостем',
+    guestBtnDesc:'Без входу · 3D-тест в 1 клік',
+    userBtnTitle:'Вхід Користувача',
+    userBtnDesc:'Google · Зберегти бали у Firebase'
   }
 }[language]||{};
 
@@ -1432,12 +1452,10 @@ function renderEntryPosterCard(){
       '<p class="rg-poster-slogan">'+esc(BRAND_FLOW_LABELS.posterSlogan)+'</p>'+
       '<div class="rg-poster-actions">'+
         '<button type="button" id="open-selected-poster-btn" class="rg-poster-zoom-btn">'+esc(BRAND_FLOW_LABELS.posterFullBtn)+'</button>'+
-        '<button type="button" id="poster-guest-enter" class="rg-poster-guest-btn">'+esc(BRAND_FLOW_LABELS.posterGuestBtn)+'</button>'+
       '</div>'+
     '</div>';
   $('entry-poster-thumb-btn').onclick=openSelectedPosterModal;
   $('open-selected-poster-btn').onclick=openSelectedPosterModal;
-  $('poster-guest-enter').onclick=()=>enterAsGuest();
 }
 renderEntryPosterCard();
 
@@ -1882,7 +1900,7 @@ function renderEntryAuthPanel(){
           '<div style="font-size:11px;color:#3c6157">'+esc(p.rank)+' · '+p.percent+'%</div>'+
         '</div>'+
         '<div class="rg-entry-actions">'+
-          '<button type="button" id="enter" class="primary">'+esc(ui.returningContinue)+'</button>'+
+          '<button type="button" id="enter" class="primary rg-glow-cta-guest">'+esc(ui.returningContinue)+'</button>'+
           '<button type="button" id="start-tour">'+esc(ui.tourBtn)+'</button>'+
           '<button type="button" id="returning-edit-btn">'+esc(ui.returningEdit)+'</button>'+
           '<button type="button" id="welcome-gallery">'+esc(ui.galleryBtn)+'</button>'+
@@ -1924,18 +1942,26 @@ function renderEntryAuthPanel(){
   draftForm.country=getSchool(draftForm.school).country;
 
   host.innerHTML=
-    onlineBadgeHtml+
-    '<button type="button" id="quick-guest-enter" class="rg-quick-guest-banner">'+
-      '<strong>'+esc(BRAND_FLOW_LABELS.quickGuestTitle)+'</strong>'+
-      '<small>'+esc(BRAND_FLOW_LABELS.quickGuestSub)+'</small>'+
-    '</button>'+
+    '<div class="rg-unified-hub-head">'+
+      onlineBadgeHtml+
+      '<span class="rg-hub-kicker">'+esc(BRAND_FLOW_LABELS.entryHubKicker)+'</span>'+
+    '</div>'+
+    '<div class="rg-unified-login-bar" id="unified-login-bar">'+
+      '<button type="button" id="quick-guest-enter" class="rg-unified-cta rg-glow-cta-guest">'+
+        '<strong>'+esc(BRAND_FLOW_LABELS.guestBtnTitle)+'</strong>'+
+        '<small>'+esc(BRAND_FLOW_LABELS.guestBtnDesc)+'</small>'+
+      '</button>'+
+      (!fbUser?
+        '<button type="button" id="google-signin-btn" class="rg-unified-cta rg-glow-cta-user">'+
+          '<span class="rg-unified-user-top">'+GOOGLE_G_SVG+'<strong>'+esc(BRAND_FLOW_LABELS.userBtnTitle)+'</strong></span>'+
+          '<small>'+esc(BRAND_FLOW_LABELS.userBtnDesc)+'</small>'+
+        '</button>'
+        :'<div class="rg-unified-cta rg-unified-signed"><span class="rg-cloud-pill">'+esc(LIVE_LABELS.cloudBadge)+'</span><small>'+esc(ui.passportHeading)+'</small></div>'
+      )+
+    '</div>'+
+    (fbAuthError?'<div class="rg-auth-err" role="alert">'+esc(fbAuthError)+' <a href="'+esc(getStandaloneUrl())+'" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;font-weight:800">'+esc(LIVE_LABELS.openBrowser)+'</a></div>':'')+
     '<h2>'+esc(ui.passportHeading)+'</h2>'+
-    (!fbUser?
-      '<button type="button" id="google-signin-btn" class="rg-google-btn">'+GOOGLE_G_SVG+'<span>'+esc(LIVE_LABELS.googleBtn)+'</span></button>'+
-      (fbAuthError?'<div class="rg-auth-err" role="alert">'+esc(fbAuthError)+' <a href="'+esc(getStandaloneUrl())+'" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;font-weight:800">'+esc(LIVE_LABELS.openBrowser)+'</a></div>':'')
-      :'<span class="rg-cloud-pill">'+esc(LIVE_LABELS.cloudBadge)+'</span>'
-    )+
-    '<form id="passport-form" style="display:grid;gap:9px" novalidate>'+
+    '<form id="passport-form" style="display:grid;gap:8px" novalidate>'+
       '<label><span>'+esc(LIVE_LABELS.schoolLabel)+'</span><select id="entry-school">'+
         schoolOptions.map(s=>'<option value="'+esc(s.name)+'"'+(draftForm.school===s.name?' selected':'')+'>'+getCountry(s.country).flag+' '+esc(s.name)+'</option>').join('')+
       '</select></label>'+
@@ -1947,13 +1973,14 @@ function renderEntryAuthPanel(){
           ROLES.map(r=>'<option value="'+r.id+'"'+(draftForm.role===r.id?' selected':'')+'>'+r.icon+' '+esc(pick(r.label,language))+'</option>').join('')+
         '</select></label>'+
       '</div>'+
-      '<label><span>'+esc(LIVE_LABELS.firstNameLabel)+'</span><input id="entry-first-initial" maxlength="30" autocomplete="off" placeholder="'+esc(LIVE_LABELS.firstNamePh)+'" value="'+esc(draftForm.firstNameInitial)+'"></label>'+
-      '<label><span>'+esc(LIVE_LABELS.usernameLabel)+'</span><div class="rg-input-row-inline"><input id="entry-username" maxlength="24" autocomplete="off" placeholder="'+esc(LIVE_LABELS.usernamePh)+'" value="'+esc(draftForm.username)+'"><button type="button" id="suggest-username-btn" class="rg-dice-btn" title="'+esc(LIVE_LABELS.randomUserTip)+'" aria-label="'+esc(LIVE_LABELS.randomUserTip)+'">🎲</button></div></label>'+
+      '<div class="rg-form-row">'+
+        '<label><span>'+esc(LIVE_LABELS.firstNameLabel)+'</span><input id="entry-first-initial" maxlength="30" autocomplete="off" placeholder="'+esc(LIVE_LABELS.firstNamePh)+'" value="'+esc(draftForm.firstNameInitial)+'"></label>'+
+        '<label><span>'+esc(LIVE_LABELS.usernameLabel)+'</span><div class="rg-input-row-inline"><input id="entry-username" maxlength="24" autocomplete="off" placeholder="'+esc(LIVE_LABELS.usernamePh)+'" value="'+esc(draftForm.username)+'"><button type="button" id="suggest-username-btn" class="rg-dice-btn" title="'+esc(LIVE_LABELS.randomUserTip)+'" aria-label="'+esc(LIVE_LABELS.randomUserTip)+'">🎲</button></div></label>'+
+      '</div>'+
       '<div><label><span>'+esc(ui.avatarLabel)+'</span></label><div id="entry-avatars" class="rg-avatar-grid" role="radiogroup">'+avatarGrid+'</div></div>'+
       '<div class="rg-entry-actions">'+
-        '<button id="enter" class="primary" type="submit">'+esc(editingProfile&&hasCloudProfile?ui.returningContinue:ui.enterBtn)+'</button>'+
+        '<button id="enter" class="primary rg-glow-cta-primary" type="submit">'+esc(editingProfile&&hasCloudProfile?ui.returningContinue:ui.enterBtn)+'</button>'+
         '<button id="start-tour" type="button">'+esc(ui.tourBtn)+'</button>'+
-        '<button id="guest-enter" type="button">'+esc(ui.guestBtn)+'</button>'+
         '<button id="welcome-gallery" type="button">'+esc(ui.galleryBtn)+'</button>'+
       '</div>'+
     '</form>'+
@@ -2002,7 +2029,7 @@ function renderEntryAuthPanel(){
     v?.setMode('tour');
     if(v)toast(ui.welcomeTourToast);
   };
-  $('guest-enter').onclick=()=>enterAsGuest();
+  if($('guest-enter'))$('guest-enter').onclick=()=>enterAsGuest();
   $('passport-form').onsubmit=async e=>{
     e.preventDefault();
     tryAutoPlayAmbient(true);

@@ -10,16 +10,16 @@
   <meta property="og:title" content="STEMCYCLE G2B ReGen · 3D Synthesis Cities">
   <meta property="og:description" content="Explore 7 interactive water &amp; green-to-blue districts, live city plan map, and transformed water &amp; carbon footprint.">
   <meta property="og:url" content="https://stemcycle-regen-city.cloud.run/">
-  <meta property="og:image" content="https://stemcycle-regen-city.cloud.run/assets/og-preview.jpg">
-  <meta property="og:image:secure_url" content="https://stemcycle-regen-city.cloud.run/assets/og-preview.jpg">
+  <meta property="og:image" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg">
+  <meta property="og:image:secure_url" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg">
   <meta property="og:image:type" content="image/jpeg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="STEMCYCLE G2B ReGen Selected Logo, Poster &amp; 3D City">
-  <meta name="twitter:card" content="summary_large_image">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta property="og:image:alt" content="STEMCYCLE G2B ReGen Logo">
+  <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="STEMCYCLE G2B ReGen · 3D Synthesis Cities">
   <meta name="twitter:description" content="Explore 7 interactive water &amp; green-to-blue districts, live city plan map, and transformed water &amp; carbon footprint.">
-  <meta name="twitter:image" content="https://stemcycle-regen-city.cloud.run/assets/og-preview.jpg">
+  <meta name="twitter:image" content="https://stemcycle-regen-city.cloud.run/assets/regen-logo-share-512.jpg">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -30,10 +30,10 @@
   <link rel="stylesheet" href="digital-gallery.css">
   <link rel="stylesheet" href="regen.css">
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
-  <link rel="icon" href="./assets/icon-192.png?v=11" sizes="192x192" type="image/png">
-  <link rel="icon" href="./assets/icon-512.png?v=11" sizes="512x512" type="image/png">
-  <link rel="apple-touch-icon" href="./assets/icon-192.png?v=11">
-  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/assets/regen-logo-192-v12.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/assets/icon-512.png">
+  <link rel="apple-touch-icon" href="/assets/regen-logo-192-v12.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <script type="module" src="./pwa.mjs"></script>
 </head>
 <body class="regen">
@@ -84,7 +84,7 @@
     </aside>
 
     <section id="welcome" class="welcome rg-entry" aria-label="STEMCYCLE G2B ReGen">
-      <div class="rg-entry-left">
+      <div class="rg-entry-left rg-entry-main">
         <div class="rg-entry-brand">
           <img src="assets/regen-selected-logo.png" alt="STEMCYCLE G2B ReGen selected logo">
           <div>
@@ -94,15 +94,17 @@
         </div>
         <p class="rg-entry-intro" id="world-intro"></p>
         <div id="entry-lang-pills" class="rg-entry-lang" data-language-options role="group" aria-label="Language"></div>
-        <div id="entry-poster-box" class="rg-entry-poster-card"></div>
         <div id="entry-tutorial-box" class="rg-tutorial-card"></div>
+        <div id="entry-auth-panel" class="rg-entry-form"></div>
+        <p id="load-status" role="status" aria-live="polite"></p>
+      </div>
+      <div class="rg-entry-info">
+        <div id="entry-poster-box" class="rg-entry-poster-card"></div>
         <div id="entry-project-guide" class="rg-project-guide"></div>
         <div id="entry-map-box" class="rg-entry-map-card"></div>
         <div id="entry-chips" class="rg-entry-chips"></div>
         <p class="rg-entry-note" id="concept-note"></p>
-        <p id="load-status" role="status" aria-live="polite"></p>
       </div>
-      <div id="entry-auth-panel" class="rg-entry-form"></div>
     </section>
 
     <div id="loading-splash" class="rg-loading-splash" hidden aria-live="polite">
@@ -176,6 +178,6 @@
     </dialog>
   </div>
   <audio id="ambient" src="assets/ambient-nature.mp3" autoplay loop preload="auto"></audio>
-  <script type="module" src="regen.js?v=11.0-og-minimap-pinch-mobile"></script>
+  <script type="module" src="regen.js?v=12.0-logo-share-unified-glow"></script>
 </body>
 </html>

@@ -412,7 +412,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const targetRel = pathname === '/' || pathname === '/index.html' ? 'regen.html' : pathname.replace(/^\/+/, '');
+  const targetRel =
+    pathname === '/' || pathname === '/index.html'
+      ? 'regen.html'
+      : pathname === '/favicon.ico'
+        ? 'assets/regen-logo-192-v12.png'
+        : pathname.replace(/^\/+/, '');
   const resolved = path.resolve(PUBLIC_DIR, targetRel);
   if (resolved !== PUBLIC_DIR && !resolved.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
