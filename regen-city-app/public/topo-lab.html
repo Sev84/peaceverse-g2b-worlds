@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f332c">
+  <title>STEMCYCLE G2B ReGen · Topo, Contour &amp; Rain Flow Lab</title>
+  <link rel="icon" href="./assets/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="topo-lab.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+  <div id="viewport" aria-label="3D Topography Canvas"></div>
+
+  <header class="tl-header">
+    <div class="tl-brand">
+      <a id="back-link" class="tl-back" href="./regen.html">← 3D City</a>
+      <div class="tl-title-wrap">
+        <img src="assets/g2b-regen-logo.jpg" alt="G2B ReGen" class="tl-logo">
+        <div>
+          <strong id="tl-title">3D Contour, Slope &amp; Rain Flow Lab</strong>
+          <small id="tl-sub">SMART-DROP · Geography &amp; Construction Engineering Sandbox</small>
+        </div>
+      </div>
+    </div>
+    <div class="tl-header-actions">
+      <div id="tl-lang-pills" class="tl-langs" role="group" aria-label="Language"></div>
+      <button id="btn-view-3d" type="button" class="tl-chip active">3D</button>
+      <button id="btn-view-map" type="button" class="tl-chip">🗺 Map</button>
+      <button id="btn-export-png" type="button" class="tl-chip primary">⬇ PNG Report</button>
+    </div>
+  </header>
+
+  <aside class="tl-tools" aria-label="Topography Tools">
+    <div class="tl-sec">
+      <label class="tl-label" id="lbl-presets" for="preset-select">Terrain Preset</label>
+      <select id="preset-select" class="tl-select"></select>
+    </div>
+
+    <div class="tl-sec">
+      <span class="tl-label" id="lbl-mode">Tool</span>
+      <div class="tl-tool-grid" id="tool-grid">
+        <button type="button" data-tool="probe" class="active">🔍 <span>Measure</span></button>
+        <button type="button" data-tool="orbit">🧭 <span>Orbit</span></button>
+        <button type="button" data-tool="raise">▲ <span>Raise</span></button>
+        <button type="button" data-tool="lower">▼ <span>Lower</span></button>
+        <button type="button" data-tool="terrace">▤ <span>Terrace</span></button>
+        <button type="button" data-tool="flatten">▬ <span>Flatten</span></button>
+        <button type="button" data-tool="smooth">≈ <span>Smooth</span></button>
+        <button type="button" data-tool="section">📐 <span>A–B Line</span></button>
+      </div>
+      <div class="tl-brush-row" id="brush-row">
+        <label><span id="lbl-radius">Radius</span> <strong id="val-radius">6 m</strong>
+          <input id="rng-radius" type="range" min="2.5" max="14" step="0.5" value="6">
+        </label>
+        <label><span id="lbl-strength">Strength</span> <strong id="val-strength">1.0</strong>
+          <input id="rng-strength" type="range" min="0.2" max="2.5" step="0.1" value="1.0">
+        </label>
+      </div>
+      <div class="tl-mini-actions">
+        <button id="btn-undo" type="button">↶ Undo</button>
+        <button id="btn-reset" type="button">↺ Reset</button>
+      </div>
+    </div>
+
+    <div class="tl-sec">
+      <span class="tl-label" id="lbl-layers">Layers &amp; Contours</span>
+      <label class="tl-toggle"><input id="chk-contours" type="checkbox" checked> <span id="lbl-contours">Contour lines (isohypses)</span></label>
+      <label class="tl-toggle"><input id="chk-hypso" type="checkbox" checked> <span id="lbl-hypso">Elevation color map</span></label>
+      <label class="tl-toggle"><input id="chk-arrows" type="checkbox" checked> <span id="lbl-arrows">Runoff flow arrows</span></label>
+      <label class="tl-toggle"><input id="chk-rain" type="checkbox" checked> <span id="lbl-rain">Live rain &amp; water flow</span></label>
+
+      <label class="tl-slider"><span id="lbl-equi">Contour interval</span> <strong id="val-equi">1.0 m</strong>
+        <input id="rng-equi" type="range" min="0.5" max="3.0" step="0.5" value="1.0">
+      </label>
+      <label class="tl-slider"><span id="lbl-water">Ponding / water level</span> <strong id="val-water">1.2 m</strong>
+        <input id="rng-water" type="range" min="0.0" max="8.0" step="0.2" value="1.2">
+      </label>
+      <label class="tl-slider"><span id="lbl-tstep">Terrace step</span> <strong id="val-tstep">2.0 m</strong>
+        <input id="rng-tstep" type="range" min="0.5" max="4.0" step="0.5" value="2.0">
+      </label>
+    </div>
+
+    <div class="tl-sec tl-legend">
+      <span class="tl-label" id="lbl-legend">Elevation Scale (relative m)</span>
+      <div class="tl-ramp"></div>
+      <div class="tl-ramp-ticks"><span>0 m</span><span>6 m</span><span>12 m</span><span>18 m</span></div>
+    </div>
+  </aside>
+
+  <section class="tl-probe" id="probe-card" aria-live="polite">
+    <div class="tl-probe-head">
+      <strong id="lbl-probe">Point Measurement</strong>
+      <span id="probe-class" class="tl-badge">—</span>
+    </div>
+    <div class="tl-probe-grid">
+      <div><small id="lbl-elev">Elevation</small><strong id="val-elev">—</strong></div>
+      <div><small id="lbl-slope-pct">Slope %</small><strong id="val-slope-pct">—</strong></div>
+      <div><small id="lbl-slope-deg">Angle °</small><strong id="val-slope-deg">—</strong></div>
+      <div><small id="lbl-aspect">Flow Dir</small><strong id="val-aspect">—</strong></div>
+    </div>
+    <div class="tl-earthwork">
+      <small id="lbl-cutfill">Earthwork (Cut / Fill)</small>
+      <strong id="val-cutfill">0 m³ / 0 m³</strong>
+    </div>
+    <p class="tl-hint" id="tl-hint">Click/hover terrain to measure elevation &amp; slope. Right-drag to orbit.</p>
+  </section>
+
+  <section class="tl-profile" id="profile-card">
+    <div class="tl-profile-head">
+      <strong id="lbl-profile">Live A–B Cross-Section</strong>
+      <span id="val-ab-stats" class="tl-ab-stats">L: — · Δh: — · Avg: —</span>
+    </div>
+    <canvas id="profile-canvas" width="460" height="156"></canvas>
+    <div class="tl-profile-foot">
+      <span id="val-ab-a" class="tl-pin-a">A: —</span>
+      <span id="val-ab-max">Max slope: —</span>
+      <span id="val-ab-b" class="tl-pin-b">B: —</span>
+    </div>
+  </section>
+
+  <div id="tl-toast" class="tl-toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="topo-lab.js?v=1.0"></script>
+</body>
+</html>

@@ -884,6 +884,8 @@ $('entry-chips').innerHTML=['7 '+ui.zonesDone,'PBR 3D','☁ Firebase','📸 Post
 
 $('studio-button').textContent='📸 '+LIVE_LABELS.studioBtn;
 $('sidebar-studio-button').textContent='📸 '+LIVE_LABELS.studioBtn;
+const TOPO_LAB_LABEL={en:'🏔 Contour & Rain Lab ↗',tr:'🏔 İzohips & Yağmur Labı ↗',ro:'🏔 Lab Izohipse & Ploaie ↗',uk:'🏔 Лаб. ізогіпс і дощу ↗'}[language]||'🏔 Contour & Rain Lab ↗';
+if($('sidebar-topo-link')){$('sidebar-topo-link').textContent=TOPO_LAB_LABEL;$('sidebar-topo-link').href='./topo-lab.html?lang='+language;}
 $('capture-btn').textContent='📸 '+LIVE_LABELS.captureBtn;
 $('map-button').textContent='🗺 '+ui.mapBtn;
 $('padlet-hub-button').textContent='▣ '+ui.padletBtn;
@@ -1445,6 +1447,7 @@ function openTopic(i,keepActiveStep=false){
       '<p class="meta">'+esc(pick(board.label,language))+': '+esc(pick(board.desc,language))+'</p>'+
       '<div class="actions">'+
         '<button type="button" id="open-zone-padlet" class="primary">'+esc(ui.openBoardEmbed)+'</button>'+
+        ((i===4||i===5)?'<a class="rg-ext-link" href="./topo-lab.html?lang='+language+'">'+esc(TOPO_LAB_LABEL)+'</a>':'')+
         '<a class="rg-ext-link" href="'+esc(board.boardUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(ui.openBoardTab)+'</a>'+
         '<button type="button" id="go-topic">'+esc(ui.go3D)+'</button>'+
       '</div>'+
