@@ -92,11 +92,13 @@ body {
 }
 
 .tl-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  object-fit: cover;
-  border: 1px solid rgba(230, 198, 120, 0.7);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: contain;
+  padding: 2px;
+  background: radial-gradient(circle at 35% 30%, #154e45, #08201d);
+  border: 1.5px solid rgba(230, 198, 120, 0.8);
   flex-shrink: 0;
 }
 

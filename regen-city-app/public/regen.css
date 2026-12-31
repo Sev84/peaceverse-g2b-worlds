@@ -24,7 +24,9 @@ body.regen .brand-logo {
   width: 46px;
   height: 46px;
   border: 2px solid var(--rg-gold);
-  background: #fff;
+  background: radial-gradient(circle at 35% 30%, #154e45, #08201d);
+  object-fit: contain;
+  padding: 3px;
 }
 
 body.regen .header-actions {
@@ -281,12 +283,13 @@ body.regen .rg-entry-brand {
 }
 
 body.regen .rg-entry-brand img {
-  width: 54px;
-  height: 54px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   border: 2px solid var(--rg-gold);
-  background: #fff;
+  background: radial-gradient(circle at 35% 30%, #154e45, #08201d);
   object-fit: contain;
+  padding: 3px;
   flex-shrink: 0;
 }
 
@@ -2487,4 +2490,429 @@ body.regen .rg-map-live-feed .rg-live-zone-tag {
     font-size: 10px;
   }
 }
+
+/* Header Music Toggle Pill */
+body.regen .rg-music-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--rg-line);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--rg-ink);
+  cursor: pointer;
+  white-space: nowrap;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(12, 38, 35, 0.08);
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+body.regen .rg-music-pill.playing {
+  background: #dff5ea;
+  border-color: #46b884;
+  color: #0c3b2c;
+}
+
+body.regen .rg-music-pill.muted {
+  background: #f5efe0;
+  border-color: #d7c393;
+  color: #5d4b22;
+}
+
+body.regen .rg-music-pill:hover {
+  filter: brightness(0.97);
+}
+
+/* Selected Poster & Logo Entry Showcase Card */
+body.regen .rg-entry-poster-card {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  align-items: center;
+  background: linear-gradient(135deg, rgba(10, 40, 36, 0.9), rgba(16, 62, 54, 0.85));
+  border: 1.5px solid rgba(229, 198, 126, 0.6);
+  border-radius: 15px;
+  padding: 10px;
+  box-shadow: 0 10px 26px rgba(4, 15, 14, 0.3);
+}
+
+body.regen .rg-poster-thumb-btn {
+  padding: 0;
+  border: 1.5px solid rgba(229, 198, 126, 0.65);
+  border-radius: 10px;
+  background: #07201d;
+  overflow: hidden;
+  cursor: zoom-in;
+  width: 112px;
+  height: 152px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+body.regen .rg-poster-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+body.regen .rg-poster-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+body.regen .rg-poster-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+body.regen .rg-poster-mini-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #08201d;
+  border: 1.5px solid var(--rg-gold);
+  object-fit: contain;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+body.regen .rg-poster-kicker {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rg-gold);
+}
+
+body.regen .rg-poster-title {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.2;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+body.regen .rg-poster-slogan {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: #d6efe2;
+  font-style: italic;
+}
+
+body.regen .rg-poster-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+body.regen .rg-poster-actions button {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 750;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+body.regen .rg-poster-actions .rg-poster-zoom-btn {
+  border: 1px solid rgba(229, 198, 126, 0.65);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8e8be;
+}
+
+body.regen .rg-poster-actions .rg-poster-zoom-btn:hover {
+  background: rgba(229, 198, 126, 0.24);
+}
+
+body.regen .rg-poster-actions .rg-poster-guest-btn {
+  border: 1px solid #6be3aa;
+  background: linear-gradient(135deg, #1ea36b, #157458);
+  color: #ffffff;
+}
+
+body.regen .rg-poster-actions .rg-poster-guest-btn:hover {
+  filter: brightness(1.07);
+}
+
+/* Poster zoom modal */
+body.regen .rg-poster-modal-wrap {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+}
+
+body.regen .rg-poster-modal-img {
+  max-width: 100%;
+  max-height: 68vh;
+  border-radius: 12px;
+  border: 2px solid var(--rg-gold);
+  box-shadow: 0 14px 36px rgba(6, 20, 19, 0.25);
+  background: #08201d;
+}
+
+/* Prominent Zero-Login Guest Test CTA at top of entry form */
+body.regen .rg-quick-guest-banner {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 2px solid #e5c67e;
+  background: linear-gradient(135deg, #125842 0%, #1c855e 60%, #146c56 100%);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 7px 18px rgba(12, 56, 42, 0.24);
+  transition: transform 0.12s, filter 0.15s;
+}
+
+body.regen .rg-quick-guest-banner:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+body.regen .rg-quick-guest-banner strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.25;
+}
+
+body.regen .rg-quick-guest-banner small {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #dcf7ea;
+  line-height: 1.25;
+}
+
+/* Sidebar formula & per-zone points badge */
+body.regen .rg-route-formula {
+  font-size: 9.8px;
+  color: #e9d7a3;
+  margin-top: 5px;
+  line-height: 1.3;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding-top: 4px;
+}
+
+body.regen #topic-list button.active {
+  border: 1.5px solid #208c62;
+  background: rgba(91, 212, 155, 0.2);
+}
+
+body.regen #topic-list button .rg-pts-pill {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #e1ece5;
+  color: #16483e;
+  font-variant-numeric: tabular-nums;
+}
+
+body.regen #topic-list button.done .rg-pts-pill {
+  background: #1d7a52;
+  color: #ffffff;
+}
+
+/* Mission Points Explainer & Interactive Auto-Advance Steps */
+@keyframes rgStepFlash {
+  0% { box-shadow: 0 0 0 0 rgba(34, 160, 107, 0.72); border-color: #20a06b; }
+  70% { box-shadow: 0 0 0 10px rgba(34, 160, 107, 0); border-color: #20a06b; }
+  100% { box-shadow: none; }
+}
+
+body.regen .rg-step-flash {
+  animation: rgStepFlash 0.9s ease-out;
+}
+
+body.regen .rg-score-explainer {
+  background: linear-gradient(135deg, #0d322c, #164f45);
+  color: #f6f4ea;
+  border: 1.5px solid rgba(229, 198, 126, 0.6);
+  border-radius: 13px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+body.regen .rg-score-explainer-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+body.regen .rg-score-explainer-top strong {
+  color: var(--rg-gold);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.regen .rg-score-explainer-bar {
+  height: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+body.regen .rg-score-explainer-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--rg-gold), var(--rg-mint));
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+body.regen .rg-score-explainer p {
+  margin: 0;
+  font-size: 11px;
+  color: #d6ebe0;
+  line-height: 1.35;
+}
+
+body.regen .rg-step-pill {
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  text-align: center;
+  font-family: inherit;
+  border: 1.5px solid #cbd9cf;
+  background: #f1f6f3;
+  color: var(--rg-ink);
+  border-radius: 10px;
+  padding: 6px 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+
+body.regen .rg-step-pill small {
+  font-size: 9.2px;
+  font-weight: 800;
+  color: #366457;
+}
+
+body.regen .rg-step-pill.active {
+  border-color: #154f47;
+  background: #e3f4ec;
+  color: #0c2f29;
+  font-weight: 800;
+  box-shadow: 0 0 0 2px rgba(32, 140, 98, 0.22);
+}
+
+body.regen .rg-step-pill.done {
+  border-color: #2f9668;
+  background: #d7f2e3;
+  color: #0e4a30;
+}
+
+body.regen .rg-step-pill.done small {
+  color: #0e5938;
+}
+
+body.regen .rg-step-pts-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: #e4f3eb;
+  color: #155c42;
+  border: 1px solid #8fd2b0;
+  vertical-align: middle;
+}
+
+body.regen .rg-step-pts-badge.done {
+  background: #1f8258;
+  color: #ffffff;
+  border-color: #1f8258;
+}
+
+body.regen .rg-auto-advance-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: linear-gradient(135deg, #134d3e, #1d7556);
+  color: #ffffff;
+  border: 2px solid var(--rg-gold);
+  border-radius: 13px;
+  padding: 10px 12px;
+  margin: 10px 0 8px;
+  box-shadow: 0 8px 20px rgba(10, 42, 34, 0.24);
+}
+
+body.regen .rg-auto-advance-bar strong {
+  font-size: 12.5px;
+  display: block;
+}
+
+body.regen .rg-auto-advance-bar small {
+  font-size: 11px;
+  color: #e6f5ec;
+}
+
+body.regen .rg-auto-advance-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+body.regen .rg-auto-advance-actions button {
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+body.regen .rg-auto-advance-actions .go-now {
+  background: var(--rg-gold);
+  color: var(--rg-deep);
+  border: 1px solid var(--rg-gold);
+}
+
+body.regen .rg-auto-advance-actions .stay-here {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+@media (max-width: 640px) {
+  body.regen .rg-entry-poster-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  body.regen .rg-poster-thumb-btn {
+    width: 148px;
+    height: 204px;
+  }
+  body.regen .rg-poster-badge-row,
+  body.regen .rg-poster-actions {
+    justify-content: center;
+  }
+}
+
 

@@ -586,6 +586,164 @@ let tutorialCaptionLang=language;
 let worldTelemetryCollapsed=false;
 let lastKnownLocalWaterL=0;
 let lastKnownLocalCarbonKg=0;
+let autoAdvanceTimer=null;
+function clearAutoAdvanceTimer(){
+  if(autoAdvanceTimer){
+    clearInterval(autoAdvanceTimer);
+    autoAdvanceTimer=null;
+  }
+}
+
+const BRAND_FLOW_LABELS={
+  en:{
+    posterBadge:'Selected Project Poster & Logo',
+    posterTitle:'STEMCYCLE-G2B REGEN',
+    posterSlogan:'“Every Drop Counts. Every Action Regenerates.”',
+    posterFullBtn:'🔍 Full Poster',
+    posterGuestBtn:'🚀 Try as Guest',
+    posterCredit:'Selected school poster & logo · TOKİ Kayaşehir MTAL · eTwinning · STEMCYCLE-G2B REGEN',
+    quickGuestTitle:'🚀 Test as Guest (No Sign-In)',
+    quickGuestSub:'No account needed — enter the 3D city & try everything in 1 click',
+    musicOn:'🔊 Music On',
+    musicOff:'🔇 Music Off',
+    musicHint:'Background nature & water ambience (tap anytime to toggle)',
+    formulaLine:'+10 Read · +20 Activity · +10 Team = 40 pts/zone (280 max)',
+    scoreCardHeading:'Zone Points & Auto-Advance',
+    scoreRuleText:'Complete the 3 numbered steps (+10 Read, +20 Activity, +10 Team = 40 ✦). Each completed step moves automatically to the next!',
+    nextSub1:'Next: Step 1 (+10 ✦)',
+    nextSub2:'Next: Step 2 (+20 ✦)',
+    nextSub3:'Next: Step 3 (+10 ✦)',
+    nextSub4:'✓ Complete (40/40 ✦)',
+    awardRead:'+10 ✦ Reading completed! Moving to Step 2 →',
+    awardQuiz:'+20 ✦ Activity solved! Moving to Step 3 →',
+    awardTeam:'+10 ✦ Team checklist complete!',
+    stepJumpTip:'Jump to this step',
+    autoAdvTitle:'Zone {num} complete (40/40 ✦)!',
+    autoAdvSub:'Moving automatically to {next} in {s}s…',
+    autoAdvAllSub:'All 7 zones complete! Opening Poster & Score Card Studio in {s}s…',
+    autoAdvPaused:'Paused while writing your team note.',
+    autoAdvGoNow:'Go Now →',
+    autoAdvStay:'Stay Here',
+    step1Short:'Read & listen',
+    step2Short:'Activity',
+    step3Short:'Team',
+    step4Short:'Share'
+  },
+  tr:{
+    posterBadge:'Seçilen Proje Posteri & Logosu',
+    posterTitle:'STEMCYCLE-G2B REGEN',
+    posterSlogan:'“Every Drop Counts. Every Action Regenerates.”',
+    posterFullBtn:'🔍 Tam Poster',
+    posterGuestBtn:'🚀 Girişsiz Dene',
+    posterCredit:'Seçilen okul posteri ve logosu · TOKİ Kayaşehir MTAL · eTwinning · STEMCYCLE-G2B REGEN',
+    quickGuestTitle:'🚀 Giriş Yapmadan Misafir Olarak Dene',
+    quickGuestSub:'Kayıt gerekmez — tek tıkla 3B şehre gir ve tüm özellikleri test et',
+    musicOn:'🔊 Müzik Açık',
+    musicOff:'🔇 Müzik Kapalı',
+    musicHint:'Arka plan doğa ve su müziği (istediğiniz an kapatıp açabilirsiniz)',
+    formulaLine:'+10 Oku · +20 Etkinlik · +10 Ekip = 40 puan/bölge (toplam 280)',
+    scoreCardHeading:'Bölge Puanları ve Otomatik İlerleme',
+    scoreRuleText:'3 numaralı adımı tamamlayın (+10 Oku, +20 Etkinlik, +10 Ekip = 40 ✦). Her adım bitince sonraki adıma otomatik ilerlenir!',
+    nextSub1:'Sıradaki: Adım 1 (+10 ✦)',
+    nextSub2:'Sıradaki: Adım 2 (+20 ✦)',
+    nextSub3:'Sıradaki: Adım 3 (+10 ✦)',
+    nextSub4:'✓ Tamamlandı (40/40 ✦)',
+    awardRead:'+10 ✦ Okuma tamamlandı! Adım 2’ye geçiliyor →',
+    awardQuiz:'+20 ✦ Etkinlik doğru çözüldü! Adım 3’e geçiliyor →',
+    awardTeam:'+10 ✦ Ekip kontrol listesi tamamlandı!',
+    stepJumpTip:'Bu adıma atla',
+    autoAdvTitle:'Bölge {num} tamamlandı (40/40 ✦)!',
+    autoAdvSub:'{s} sn içinde otomatik olarak {next} bölgesine geçiliyor…',
+    autoAdvAllSub:'7 bölge tamamlandı! {s} sn içinde Poster & Puan Kartı Stüdyosu açılıyor…',
+    autoAdvPaused:'Ekip notu yazılırken otomatik geçiş duraklatıldı.',
+    autoAdvGoNow:'Hemen Git →',
+    autoAdvStay:'Burada Kal',
+    step1Short:'Oku ve dinle',
+    step2Short:'Etkinlik',
+    step3Short:'Ekip',
+    step4Short:'Paylaş'
+  },
+  ro:{
+    posterBadge:'Posterul & Logo-ul Selectat',
+    posterTitle:'STEMCYCLE-G2B REGEN',
+    posterSlogan:'“Every Drop Counts. Every Action Regenerates.”',
+    posterFullBtn:'🔍 Poster Complet',
+    posterGuestBtn:'🚀 Încearcă Oaspete',
+    posterCredit:'Poster și logo școală selectate · TOKİ Kayaşehir MTAL · eTwinning · STEMCYCLE-G2B REGEN',
+    quickGuestTitle:'🚀 Testează ca Oaspete (Fără Conectare)',
+    quickGuestSub:'Fără cont — intră în orașul 3D cu un singur click',
+    musicOn:'🔊 Muzică Pornită',
+    musicOff:'🔇 Muzică Oprită',
+    musicHint:'Muzică ambientală de natură și apă (poate fi oprită oricând)',
+    formulaLine:'+10 Citește · +20 Activitate · +10 Echipă = 40 pct/zonă (max 280)',
+    scoreCardHeading:'Punctaj Zonă & Avans Automat',
+    scoreRuleText:'Finalizează cei 3 pași numerotați (+10 Citește, +20 Activitate, +10 Echipă = 40 ✦). Fiecare pas avansează automat!',
+    nextSub1:'Următorul: Pasul 1 (+10 ✦)',
+    nextSub2:'Următorul: Pasul 2 (+20 ✦)',
+    nextSub3:'Următorul: Pasul 3 (+10 ✦)',
+    nextSub4:'✓ Complet (40/40 ✦)',
+    awardRead:'+10 ✦ Lectură finalizată! Trecem la Pasul 2 →',
+    awardQuiz:'+20 ✦ Activitate rezolvată! Trecem la Pasul 3 →',
+    awardTeam:'+10 ✦ Lista echipei finalizată!',
+    stepJumpTip:'Sari la acest pas',
+    autoAdvTitle:'Zona {num} completă (40/40 ✦)!',
+    autoAdvSub:'Trecere automată la {next} în {s}s…',
+    autoAdvAllSub:'Toate cele 7 zone finalizate! Deschidem Studio-ul în {s}s…',
+    autoAdvPaused:'Pauză în timp ce scrii notița echipei.',
+    autoAdvGoNow:'Mergi Acum →',
+    autoAdvStay:'Rămâi Aici',
+    step1Short:'Citește',
+    step2Short:'Activitate',
+    step3Short:'Echipă',
+    step4Short:'Distribuie'
+  },
+  uk:{
+    posterBadge:'Обраний постер і логотип проєкту',
+    posterTitle:'STEMCYCLE-G2B REGEN',
+    posterSlogan:'“Every Drop Counts. Every Action Regenerates.”',
+    posterFullBtn:'🔍 Повний постер',
+    posterGuestBtn:'🚀 Спробувати гостем',
+    posterCredit:'Обраний шкільний постер і логотип · TOKİ Kayaşehir MTAL · eTwinning · STEMCYCLE-G2B REGEN',
+    quickGuestTitle:'🚀 Тестувати як Гість (Без входу)',
+    quickGuestSub:'Реєстрація не потрібна — увійдіть у 3D-місто в 1 клік',
+    musicOn:'🔊 Музика увімк.',
+    musicOff:'🔇 Музика вимк.',
+    musicHint:'Фонова музика природи та води (можна вимкнути будь-коли)',
+    formulaLine:'+10 Читання · +20 Активність · +10 Команда = 40 балів/зона (макс. 280)',
+    scoreCardHeading:'Бали зони й автоперехід',
+    scoreRuleText:'Виконайте 3 кроки (+10 Читання, +20 Активність, +10 Команда = 40 ✦). Після кожного кроку система переходить далі автоматично!',
+    nextSub1:'Далі: Крок 1 (+10 ✦)',
+    nextSub2:'Далі: Крок 2 (+20 ✦)',
+    nextSub3:'Далі: Крок 3 (+10 ✦)',
+    nextSub4:'✓ Завершено (40/40 ✦)',
+    awardRead:'+10 ✦ Читання завершено! Переходимо до Кроку 2 →',
+    awardQuiz:'+20 ✦ Активність виконано! Переходимо до Кроку 3 →',
+    awardTeam:'+10 ✦ Список команди виконано!',
+    stepJumpTip:'Перейти до цього кроку',
+    autoAdvTitle:'Зону {num} завершено (40/40 ✦)!',
+    autoAdvSub:'Автоматичний перехід до {next} через {s} с…',
+    autoAdvAllSub:'Усі 7 зон завершено! Відкриваємо Студію через {s} с…',
+    autoAdvPaused:'Пауза під час написання нотатки команди.',
+    autoAdvGoNow:'Перейти →',
+    autoAdvStay:'Залишитися',
+    step1Short:'Читати',
+    step2Short:'Активність',
+    step3Short:'Команда',
+    step4Short:'Поділитися'
+  }
+}[language]||{};
+
+function getZonePoints(st,i){
+  const readDone=st.readZones.includes(i);
+  const solved=st.solvedZones.includes(i);
+  const listDone=isChecklistDone(st,i);
+  const readPts=readDone?10:0;
+  const quizPts=solved?20:0;
+  const checkPts=listDone?10:0;
+  const total=readPts+quizPts+checkPts;
+  const nextSubStep=!readDone?1:!solved?2:!listDone?3:4;
+  return {readDone,solved,listDone,readPts,quizPts,checkPts,total,max:40,nextSubStep,zoneDone:readDone&&solved,fullyDone:total===40};
+}
 document.title='STEMCYCLE G2B ReGen · 3D City';
 
 const GOOGLE_G_SVG='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>';
@@ -1210,6 +1368,8 @@ function mountEntryTutorial(){
       if(!vid.muted){
         document.getElementById('ambient')?.pause();
         vid.play().catch(()=>undefined);
+      }else if(!ambientUserMuted){
+        tryAutoPlayAmbient(true);
       }
       muteBtn.textContent=vid.muted?PROJECT_GUIDE_LABELS.soundOn:PROJECT_GUIDE_LABELS.soundOff;
     };
@@ -1227,6 +1387,46 @@ function mountEntryTutorial(){
   };
 }
 mountEntryTutorial();
+
+// Selected official project poster & logo showcase on entry screen
+function openSelectedPosterModal(){
+  showWide(BRAND_FLOW_LABELS.posterBadge,
+    '<div class="rg-poster-modal-wrap">'+
+      '<img class="rg-poster-modal-img" src="./assets/regen-selected-poster.jpg" alt="STEMCYCLE-G2B REGEN selected poster">'+
+      '<p class="meta" style="margin:0">'+esc(BRAND_FLOW_LABELS.posterCredit)+'</p>'+
+      '<div class="actions" style="justify-content:center">'+
+        '<button type="button" id="modal-poster-guest-btn" class="primary">'+esc(BRAND_FLOW_LABELS.quickGuestTitle)+'</button>'+
+        '<a class="rg-ext-link" href="./assets/regen-selected-poster.jpg" download="STEMCYCLE-G2B-REGEN-Poster.jpg">⬇ JPG</a>'+
+      '</div>'+
+    '</div>'
+  );
+  if($('modal-poster-guest-btn'))$('modal-poster-guest-btn').onclick=()=>{closeWide();enterAsGuest()};
+}
+
+function renderEntryPosterCard(){
+  const box=$('entry-poster-box');
+  if(!box)return;
+  box.innerHTML=
+    '<button type="button" class="rg-poster-thumb-btn" id="entry-poster-thumb-btn" aria-label="'+esc(BRAND_FLOW_LABELS.posterFullBtn)+'">'+
+      '<img src="./assets/regen-selected-poster.jpg" alt="STEMCYCLE-G2B REGEN Every Drop Counts poster">'+
+    '</button>'+
+    '<div class="rg-poster-meta">'+
+      '<div class="rg-poster-badge-row">'+
+        '<img class="rg-poster-mini-logo" src="./assets/regen-selected-logo.png" alt="Selected logo">'+
+        '<span class="rg-poster-kicker">'+esc(BRAND_FLOW_LABELS.posterBadge)+'</span>'+
+      '</div>'+
+      '<h3 class="rg-poster-title">'+esc(BRAND_FLOW_LABELS.posterTitle)+'</h3>'+
+      '<p class="rg-poster-slogan">'+esc(BRAND_FLOW_LABELS.posterSlogan)+'</p>'+
+      '<div class="rg-poster-actions">'+
+        '<button type="button" id="open-selected-poster-btn" class="rg-poster-zoom-btn">'+esc(BRAND_FLOW_LABELS.posterFullBtn)+'</button>'+
+        '<button type="button" id="poster-guest-enter" class="rg-poster-guest-btn">'+esc(BRAND_FLOW_LABELS.posterGuestBtn)+'</button>'+
+      '</div>'+
+    '</div>';
+  $('entry-poster-thumb-btn').onclick=openSelectedPosterModal;
+  $('open-selected-poster-btn').onclick=openSelectedPosterModal;
+  $('poster-guest-enter').onclick=()=>enterAsGuest();
+}
+renderEntryPosterCard();
 
 // Project website & beginner 3-step guide on entry screen
 function renderEntryProjectGuide(){
@@ -1520,6 +1720,30 @@ async function handleGoogleLogin(){
   }
 }
 
+async function enterAsGuest(){
+  tryAutoPlayAmbient(true);
+  captureDraftInputs();
+  const suffix=String(Math.floor(1000+Math.random()*9000));
+  const gUser=draftForm.username&&!/@/.test(draftForm.username)?draftForm.username.replace(/[\s@/:?#]/g,'').slice(0,24):('RegenGuest'+suffix);
+  const gName=draftForm.firstNameInitial&&!/@/.test(draftForm.firstNameInitial)?draftForm.firstNameInitial:LIVE_LABELS.guestTag;
+  state.explorer={
+    ...state.explorer,
+    nickname:gName,
+    firstNameInitial:gName,
+    username:gUser,
+    school:draftForm.school||PARTNER_SCHOOLS[7].name,
+    country:draftForm.country||getSchool(draftForm.school||PARTNER_SCHOOLS[7].name).country||'INT',
+    role:draftForm.role,
+    avatarId:draftForm.avatarId,
+    guest:true,
+    entered:true
+  };
+  saveState(state);
+  sendLiveHeartbeat();
+  updateProgressUI();
+  (await load())?.setMode('walk');
+}
+
 function renderEntryAuthPanel(){
   const host=$('entry-auth-panel');
   if(!host)return;
@@ -1563,8 +1787,8 @@ function renderEntryAuthPanel(){
         '</div>'+
       '</div>';
 
-    $('enter').onclick=async()=>{sendLiveHeartbeat();(await load())?.setMode('walk')};
-    $('start-tour').onclick=async()=>{sendLiveHeartbeat();const v=await load();v?.setMode('tour');if(v)toast(ui.welcomeTourToast)};
+    $('enter').onclick=async()=>{tryAutoPlayAmbient(true);sendLiveHeartbeat();(await load())?.setMode('walk')};
+    $('start-tour').onclick=async()=>{tryAutoPlayAmbient(true);sendLiveHeartbeat();const v=await load();v?.setMode('tour');if(v)toast(ui.welcomeTourToast)};
     $('welcome-gallery').onclick=()=>openPadletHub();
     $('returning-edit-btn').onclick=()=>{editingProfile=true;renderEntryAuthPanel()};
     $('returning-switch-btn').onclick=async()=>{
@@ -1595,6 +1819,10 @@ function renderEntryAuthPanel(){
 
   host.innerHTML=
     onlineBadgeHtml+
+    '<button type="button" id="quick-guest-enter" class="rg-quick-guest-banner">'+
+      '<strong>'+esc(BRAND_FLOW_LABELS.quickGuestTitle)+'</strong>'+
+      '<small>'+esc(BRAND_FLOW_LABELS.quickGuestSub)+'</small>'+
+    '</button>'+
     '<h2>'+esc(ui.passportHeading)+'</h2>'+
     (!fbUser?
       '<button type="button" id="google-signin-btn" class="rg-google-btn">'+GOOGLE_G_SVG+'<span>'+esc(LIVE_LABELS.googleBtn)+'</span></button>'+
@@ -1629,6 +1857,7 @@ function renderEntryAuthPanel(){
       '<button type="button" class="rg-entry-admin-link" id="entry-admin-link">⚙ '+esc(ui.adminBtn)+'</button>'+
     '</div>';
 
+  $('quick-guest-enter').onclick=()=>enterAsGuest();
   $('entry-school').onchange=()=>{
     const chosen=getSchool($('entry-school').value);
     draftForm.school=chosen.name;
@@ -1656,6 +1885,7 @@ function renderEntryAuthPanel(){
   $('entry-admin-link').onclick=openAdmin;
   $('welcome-gallery').onclick=()=>openPadletHub();
   $('start-tour').onclick=async()=>{
+    tryAutoPlayAmbient(true);
     captureDraftInputs();
     const safeFni=(draftForm.firstNameInitial||'Explorer').replace(/@/g,'').trim();
     const safeU=(draftForm.username||suggestEcoUsername()).replace(/[\s@/:?#]/g,'').trim().slice(0,24);
@@ -1666,30 +1896,10 @@ function renderEntryAuthPanel(){
     v?.setMode('tour');
     if(v)toast(ui.welcomeTourToast);
   };
-  $('guest-enter').onclick=async()=>{
-    captureDraftInputs();
-    const suffix=String(Math.floor(1000+Math.random()*9000));
-    const gUser=draftForm.username&&!/@/.test(draftForm.username)?draftForm.username.replace(/[\s@/:?#]/g,'').slice(0,24):('RegenGuest'+suffix);
-    const gName=draftForm.firstNameInitial&&!/@/.test(draftForm.firstNameInitial)?draftForm.firstNameInitial:LIVE_LABELS.guestTag;
-    state.explorer={
-      ...state.explorer,
-      nickname:gName,
-      firstNameInitial:gName,
-      username:gUser,
-      school:draftForm.school||PARTNER_SCHOOLS[7].name,
-      country:draftForm.country||getSchool(draftForm.school||PARTNER_SCHOOLS[7].name).country||'INT',
-      role:draftForm.role,
-      avatarId:draftForm.avatarId,
-      guest:true,
-      entered:true
-    };
-    saveState(state);
-    sendLiveHeartbeat();
-    updateProgressUI();
-    (await load())?.setMode('walk');
-  };
+  $('guest-enter').onclick=()=>enterAsGuest();
   $('passport-form').onsubmit=async e=>{
     e.preventDefault();
+    tryAutoPlayAmbient(true);
     captureDraftInputs();
     const rawFni=draftForm.firstNameInitial;
     const rawUser=draftForm.username;
@@ -1741,7 +1951,8 @@ function updateProgressUI(){
   $('route-progress').innerHTML=
     '<div class="rg-progress-top"><span>'+esc(ui.progressLabel)+'</span><strong>'+p.completedZones+'/7 '+esc(ui.zonesDone)+' · '+p.score+' '+esc(ui.pointsLabel)+'</strong></div>'+
     '<div class="rg-progress-bar" role="progressbar" aria-valuenow="'+p.percent+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+p.percent+'%"></i></div>'+
-    '<div class="rg-progress-rank">'+esc(p.rank)+' · '+p.percent+'%'+(fbUser?' · ☁':'')+'</div>';
+    '<div class="rg-progress-rank">'+esc(p.rank)+' · '+p.percent+'%'+(fbUser?' · ☁':'')+'</div>'+
+    '<div class="rg-route-formula">'+esc(BRAND_FLOW_LABELS.formulaLine)+'</div>';
 
   const noteBar=$('class-note-bar');
   if(noteBar){
@@ -1750,13 +1961,15 @@ function updateProgressUI(){
   }
 
   $('topic-list').innerHTML=topics.map((t,i)=>{
-    const done=p.completedSet.has(i);
+    const zp=getZonePoints(state,i);
+    const done=zp.zoneDone;
+    const isAct=i===activeStepIndex;
     const isFocus=cls.activeZoneIndex===i;
-    return '<button type="button" data-topic="'+i+'" class="'+(done?'done':'')+'">'+
-      '<span class="num">'+String(i+1).padStart(2,'0')+'</span>'+
+    return '<button type="button" data-topic="'+i+'" class="'+(done?'done ':'')+(isAct?'active':'')+'">'+
+      '<span class="num">'+(done?'✓':String(i+1).padStart(2,'0'))+'</span>'+
       '<span class="rg-topic-title">'+esc(t.title)+'</span>'+
-      (isFocus?'<span class="rg-focus-badge">★ '+esc(ui.classFocusBadge)+'</span>':'')+
-      (done?'<span class="rg-tick" aria-label="Done">✓</span>':'')+
+      (isFocus?'<span class="rg-focus-badge">★</span>':'')+
+      '<span class="rg-pts-pill">'+zp.total+'/40 ✦</span>'+
       '</button>';
   }).join('');
   document.querySelectorAll('[data-topic]').forEach(b=>b.onclick=()=>openTopic(Number(b.dataset.topic)));
@@ -1774,6 +1987,7 @@ function updateProgressUI(){
 }
 
 async function goStep(idx,openMission=false){
+  tryAutoPlayAmbient(true);
   const clamped=((idx%topics.length)+topics.length)%topics.length;
   activeStepIndex=clamped;
   const p=computeProgress(state,language);
@@ -1781,6 +1995,7 @@ async function goStep(idx,openMission=false){
   v?.goto?.(clamped);
   v?.setActiveZone?.(clamped,p.completedSet);
   renderRouteStepper();
+  updateProgressUI();
   if(openMission)openTopic(clamped);
 }
 
@@ -1789,13 +2004,15 @@ function renderRouteStepper(){
   if(!nav||nav.hidden)return;
   const p=computeProgress(state,language);
   const t=topics[activeStepIndex]||topics[0];
+  const zp=getZonePoints(state,activeStepIndex);
+  const subTxt={1:BRAND_FLOW_LABELS.nextSub1,2:BRAND_FLOW_LABELS.nextSub2,3:BRAND_FLOW_LABELS.nextSub3,4:BRAND_FLOW_LABELS.nextSub4}[zp.nextSubStep]||BRAND_FLOW_LABELS.nextSub4;
   const dots=topics.map((_,k)=>
     '<button type="button" class="rg-step-dot'+(k===activeStepIndex?' on':p.completedSet.has(k)?' done':'')+'" data-step-dot="'+k+'" aria-label="'+esc(LIVE_LABELS.stepLabel+' '+(k+1))+'"></button>'
   ).join('');
   nav.innerHTML=
     '<button type="button" id="rs-prev">'+esc(LIVE_LABELS.stepPrev)+'</button>'+
     '<div class="rg-step-center">'+
-      '<div class="rg-step-text"><small>'+esc(LIVE_LABELS.stepLabel)+' '+String(activeStepIndex+1).padStart(2,'0')+'/07</small><strong>'+esc(t.title)+'</strong></div>'+
+      '<div class="rg-step-text"><small>'+esc(LIVE_LABELS.stepLabel)+' '+String(activeStepIndex+1).padStart(2,'0')+'/07 · '+zp.total+'/40 ✦ · '+esc(subTxt)+'</small><strong>'+esc(t.title)+'</strong></div>'+
       '<div class="rg-step-dots">'+dots+'</div>'+
     '</div>'+
     '<button type="button" id="rs-open">'+esc(LIVE_LABELS.stepOpen)+'</button>'+
@@ -1932,6 +2149,7 @@ function openStudio(defaultTab=studioTab){
 
 // Dialog helpers
 function closePanel(){
+  clearAutoAdvanceTimer();
   guide?.stop();
   document.querySelectorAll('#panel audio,#panel video').forEach(media=>media.pause());
   if($('panel').open)$('panel').close();
@@ -1943,7 +2161,7 @@ function closeWide(){
   viewer?.setPaused(false);
 }
 $('close-panel').onclick=closePanel;
-$('panel').addEventListener('cancel',()=>{guide?.stop();viewer?.setPaused(false)});
+$('panel').addEventListener('cancel',()=>{clearAutoAdvanceTimer();guide?.stop();viewer?.setPaused(false)});
 $('panel').addEventListener('click',e=>{if(e.target===$('panel'))closePanel()});
 $('close-wide-dialog').onclick=closeWide;
 $('padlet-dialog').addEventListener('cancel',e=>{e.preventDefault();closeWide()});
@@ -1970,7 +2188,8 @@ function showWide(title,html){
 }
 
 // 4-step Zone Mission Panel
-function openTopic(i,keepActiveStep=false){
+function openTopic(i,keepActiveStep=false,focusStep=0){
+  clearAutoAdvanceTimer();
   const t=topics[i];
   const q=ZONE_QUESTS[i];
   if(!t||!q)return;
@@ -1978,6 +2197,7 @@ function openTopic(i,keepActiveStep=false){
     activeStepIndex=i;
     viewer?.setActiveZone?.(i,computeProgress(state,language).completedSet);
     renderRouteStepper();
+    updateProgressUI();
   }
   guide?.stop();
   $('routes').classList.remove('open');
@@ -1985,7 +2205,7 @@ function openTopic(i,keepActiveStep=false){
     state.visitedZones.push(i);
     persistState(true);
   }
-  if(viewer?.isXR()){
+  if(viewer?.isXR?.()){
     viewer.showXRPanel({
       title:String(i+1).padStart(2,'0')+' · '+t.title,
       body:t.reading+'\n'+c.task+': '+t.task,
@@ -1994,32 +2214,38 @@ function openTopic(i,keepActiveStep=false){
     return;
   }
 
-  const readDone=state.readZones.includes(i);
-  const solved=state.solvedZones.includes(i);
+  const zp=getZonePoints(state,i);
+  const {readDone,solved,listDone}=zp;
   const checked=Array.isArray(state.checklists[i])?state.checklists[i]:[];
-  const listDone=isChecklistDone(state,i);
   const board=findPadletBoard(q.padletKey);
   const related=(stemCatalog?.items||[]).filter(item=>q.relatedExhibitIds.includes(item.id));
   const noteVal=state.notes[i]||'';
   const prevIdx=(i+6)%7,nextIdx=(i+1)%7;
   const num=String(i+1).padStart(2,'0');
   const allDone=computeProgress(state,language).completedZones>=7;
+  const nextSubText={1:BRAND_FLOW_LABELS.nextSub1,2:BRAND_FLOW_LABELS.nextSub2,3:BRAND_FLOW_LABELS.nextSub3,4:BRAND_FLOW_LABELS.nextSub4}[zp.nextSubStep]||BRAND_FLOW_LABELS.nextSub4;
 
   const body=
-    '<div class="rg-steps-bar">'+
-      '<span class="rg-step-pill'+(readDone?' done':'')+'">'+(readDone?'✓ ':'')+esc(ui.step1)+'</span>'+
-      '<span class="rg-step-pill'+(solved?' done':'')+'">'+(solved?'✓ ':'')+esc(ui.step2)+'</span>'+
-      '<span class="rg-step-pill'+(listDone?' done':'')+'">'+(listDone?'✓ ':'')+esc(ui.step3)+'</span>'+
-      '<span class="rg-step-pill">'+esc(ui.step4)+'</span>'+
+    '<div class="rg-score-explainer">'+
+      '<div class="rg-score-explainer-top"><span>🎯 '+esc(BRAND_FLOW_LABELS.scoreCardHeading)+' · '+esc(nextSubText)+'</span><strong>'+zp.total+'/40 ✦</strong></div>'+
+      '<div class="rg-score-explainer-bar"><i style="width:'+Math.round((zp.total/40)*100)+'%"></i></div>'+
+      '<p>'+esc(BRAND_FLOW_LABELS.scoreRuleText)+'</p>'+
     '</div>'+
-    '<section class="rg-section-card">'+
-      '<h3>'+esc(ui.step1)+'</h3><div id="audio-slot"></div>'+
+    '<div id="zone-auto-advance-slot"></div>'+
+    '<div class="rg-steps-bar" role="tablist">'+
+      '<button type="button" data-jump-step="1" title="'+esc(BRAND_FLOW_LABELS.stepJumpTip)+'" class="rg-step-pill'+(readDone?' done':zp.nextSubStep===1?' active':'')+'"><span>'+(readDone?'✓ ':'1. ')+esc(BRAND_FLOW_LABELS.step1Short)+'</span><small>'+(readDone?'10/10 ✦':'+10 ✦')+'</small></button>'+
+      '<button type="button" data-jump-step="2" title="'+esc(BRAND_FLOW_LABELS.stepJumpTip)+'" class="rg-step-pill'+(solved?' done':zp.nextSubStep===2?' active':'')+'"><span>'+(solved?'✓ ':'2. ')+esc(BRAND_FLOW_LABELS.step2Short)+'</span><small>'+(solved?'20/20 ✦':'+20 ✦')+'</small></button>'+
+      '<button type="button" data-jump-step="3" title="'+esc(BRAND_FLOW_LABELS.stepJumpTip)+'" class="rg-step-pill'+(listDone?' done':zp.nextSubStep===3?' active':'')+'"><span>'+(listDone?'✓ ':'3. ')+esc(BRAND_FLOW_LABELS.step3Short)+'</span><small>'+(listDone?'10/10 ✦':'+10 ✦')+'</small></button>'+
+      '<button type="button" data-jump-step="4" title="'+esc(BRAND_FLOW_LABELS.stepJumpTip)+'" class="rg-step-pill'+(zp.nextSubStep===4?' active':'')+'"><span>4. '+esc(BRAND_FLOW_LABELS.step4Short)+'</span><small>📸 / ↗</small></button>'+
+    '</div>'+
+    '<section id="mission-step-1" class="rg-section-card">'+
+      '<h3>'+esc(ui.step1)+' <span class="rg-step-pts-badge'+(readDone?' done':'')+'">'+(readDone?'✓ 10/10 ✦':'+10 ✦')+'</span></h3><div id="audio-slot"></div>'+
       '<p class="reading">'+esc(t.reading)+'</p>'+
       '<p class="rg-water-fact">'+q.icon+' '+esc(pick(q.waterFact,language))+'</p>'+
-      '<div class="actions"><button type="button" id="mark-read-btn" class="'+(readDone?'':'primary')+'" '+(readDone?'disabled':'')+'>'+esc(readDone?ui.readDone:ui.markRead)+'</button></div>'+
+      '<div class="actions"><button type="button" id="mark-read-btn" class="'+(readDone?'':'primary')+'" '+(readDone?'disabled':'')+'>'+esc(readDone?ui.readDone:ui.markRead+' (+10 ✦)')+'</button></div>'+
     '</section>'+
-    '<section class="rg-section-card">'+
-      '<h3>'+esc(ui.step2)+'</h3>'+
+    '<section id="mission-step-2" class="rg-section-card">'+
+      '<h3>'+esc(ui.step2)+' <span class="rg-step-pts-badge'+(solved?' done':'')+'">'+(solved?'✓ 20/20 ✦':'+20 ✦')+'</span></h3>'+
       (q.activity.isSimulation?'<span class="rg-sim-badge">'+esc(ui.simBadge)+'</span>':'')+
       '<p><strong>'+esc(pick(q.activity.prompt,language))+'</strong></p>'+
       '<div id="quiz-options">'+pick(q.activity.options,language).map((opt,idx)=>
@@ -2027,8 +2253,8 @@ function openTopic(i,keepActiveStep=false){
       ).join('')+'</div>'+
       '<div id="quiz-feedback">'+(solved?'<p class="rg-feedback ok">'+esc(pick(q.activity.success,language))+'</p>':'')+'</div>'+
     '</section>'+
-    '<section class="rg-section-card">'+
-      '<h3>'+esc(ui.step3)+' — '+esc(c.task)+'</h3><p>'+esc(t.task)+'</p>'+
+    '<section id="mission-step-3" class="rg-section-card">'+
+      '<h3>'+esc(ui.step3)+' — '+esc(c.task)+' <span class="rg-step-pts-badge'+(listDone?' done':'')+'">'+(listDone?'✓ 10/10 ✦':'+10 ✦')+'</span></h3><p>'+esc(t.task)+'</p>'+
       '<div class="rg-checklist">'+pick(q.checklist,language).map((item,idx)=>
         '<label class="check"><input type="checkbox" data-chk="'+idx+'"'+(checked.includes(idx)?' checked':'')+'> <span>'+esc(item)+'</span></label>'
       ).join('')+'</div>'+
@@ -2036,7 +2262,7 @@ function openTopic(i,keepActiveStep=false){
       '<label><span>'+esc(ui.noteLabel)+'</span><textarea id="zone-note" rows="3" maxlength="800" placeholder="'+esc(ui.notePlaceholder)+'">'+esc(noteVal)+'</textarea></label>'+
       '<div class="actions"><button type="button" id="save-note-btn">'+esc(ui.saveNote)+'</button><button type="button" id="zone-capture-btn">📸 '+esc(LIVE_LABELS.captureBtn)+'</button></div>'+
     '</section>'+
-    '<section class="rg-section-card">'+
+    '<section id="mission-step-4" class="rg-section-card">'+
       '<h3>'+esc(ui.step4)+'</h3>'+
       '<p class="meta">'+esc(pick(board.label,language))+': '+esc(pick(board.desc,language))+'</p>'+
       '<div class="actions">'+
@@ -2058,15 +2284,30 @@ function openTopic(i,keepActiveStep=false){
       '<button type="button" id="next-zone">'+esc(ui.nextZone)+'</button>'+
     '</div>';
 
-  show(num+' · '+t.title,c.name+' · '+num+'/07',body);
+  show(num+' · '+t.title,c.name+' · '+num+'/07 · '+zp.total+'/40 ✦',body);
   const slot=$('audio-slot');
   guideReady.then(g=>{if(g&&slot?.isConnected)g.mount(slot,i+1)});
 
+  const jumpToSubStep=stepNum=>{
+    const target=$('mission-step-'+stepNum);
+    if(!target)return;
+    target.scrollIntoView({behavior:'smooth',block:'center'});
+    target.classList.remove('rg-step-flash');
+    void target.offsetWidth;
+    target.classList.add('rg-step-flash');
+    setTimeout(()=>target.classList.remove('rg-step-flash'),950);
+  };
+  $('panel-body').querySelectorAll('[data-jump-step]').forEach(btn=>{
+    btn.onclick=()=>jumpToSubStep(Number(btn.dataset.jumpStep));
+  });
+  if(focusStep>=1&&focusStep<=4){
+    requestAnimationFrame(()=>setTimeout(()=>jumpToSubStep(focusStep),60));
+  }
+
   const nextAfter=idx=>{
-    const pNow=computeProgress(state,language);
     for(let off=1;off<=topics.length;off++){
       const cand=(idx+off)%topics.length;
-      if(!pNow.completedSet.has(cand))return cand;
+      if(!getZonePoints(state,cand).fullyDone)return cand;
     }
     return (idx+1)%topics.length;
   };
@@ -2076,15 +2317,76 @@ function openTopic(i,keepActiveStep=false){
     const pNow=computeProgress(state,language);
     viewer?.setActiveZone?.(nxt,pNow.completedSet);
     renderRouteStepper();
+    updateProgressUI();
+  };
+  const startAutoAdvanceToNextZone=completedIdx=>{
+    clearAutoAdvanceTimer();
+    const advSlot=$('zone-auto-advance-slot');
+    if(!advSlot)return;
+    const allZonesFull=topics.every((_,k)=>getZonePoints(state,k).fullyDone);
+    const nxt=nextAfter(completedIdx);
+    const nxtTitle=String(nxt+1).padStart(2,'0')+' · '+(topics[nxt]?.title||'');
+    let secs=3;
+    let paused=false;
+    const renderBar=()=>{
+      if(!$('zone-auto-advance-slot'))return;
+      const msg=paused
+        ?BRAND_FLOW_LABELS.autoAdvPaused
+        :(allZonesFull?BRAND_FLOW_LABELS.autoAdvAllSub:BRAND_FLOW_LABELS.autoAdvSub)
+          .replace('{next}',nxtTitle)
+          .replace('{s}',String(secs));
+      $('zone-auto-advance-slot').innerHTML=
+        '<div class="rg-auto-advance-bar">'+
+          '<div><strong>✨ '+esc(BRAND_FLOW_LABELS.autoAdvTitle.replace('{num}',String(completedIdx+1).padStart(2,'0')))+'</strong><small>'+esc(msg)+'</small></div>'+
+          '<div class="rg-auto-advance-actions">'+
+            '<button type="button" id="adv-go-now" class="go-now">'+esc(BRAND_FLOW_LABELS.autoAdvGoNow)+'</button>'+
+            '<button type="button" id="adv-stay" class="stay-here">'+esc(BRAND_FLOW_LABELS.autoAdvStay)+'</button>'+
+          '</div>'+
+        '</div>';
+      $('adv-go-now').onclick=async()=>{
+        clearAutoAdvanceTimer();
+        closePanel();
+        if(allZonesFull)openStudio('poster');
+        else await goStep(nxt,false);
+      };
+      $('adv-stay').onclick=()=>{
+        clearAutoAdvanceTimer();
+        if($('zone-auto-advance-slot'))$('zone-auto-advance-slot').innerHTML='';
+      };
+    };
+    renderBar();
+    const noteEl=$('zone-note');
+    if(noteEl){
+      noteEl.addEventListener('focus',()=>{
+        if(!paused){paused=true;renderBar();}
+      });
+    }
+    if($('panel'))$('panel').scrollTop=0;
+    autoAdvanceTimer=setInterval(async()=>{
+      if(!$('panel').open){clearAutoAdvanceTimer();return;}
+      if(paused)return;
+      secs-=1;
+      if(secs<=0){
+        clearAutoAdvanceTimer();
+        closePanel();
+        if(allZonesFull)openStudio('poster');
+        else await goStep(nxt,false);
+      }else{
+        renderBar();
+      }
+    },1000);
   };
 
   $('mark-read-btn').onclick=()=>{
     if(!state.readZones.includes(i)){
       state.readZones.push(i);
       persistState(false);
+      const afterZp=getZonePoints(state,i);
+      if(afterZp.zoneDone)syncGlowNext();
       updateProgressUI();
-      toast(ui.readDone);
-      openTopic(i);
+      toast(BRAND_FLOW_LABELS.awardRead);
+      openTopic(i,true,afterZp.fullyDone?0:afterZp.nextSubStep);
+      if(afterZp.fullyDone)startAutoAdvanceToNextZone(i);
     }
   };
   $('quiz-options').querySelectorAll('[data-qopt]').forEach(btn=>{
@@ -2097,13 +2399,15 @@ function openTopic(i,keepActiveStep=false){
         if(!wasSolved){
           state.solvedZones.push(i);
           persistState(false);
+          const afterZp=getZonePoints(state,i);
+          if(afterZp.zoneDone)syncGlowNext();
           updateProgressUI();
-          syncGlowNext();
-          const nxt=activeStepIndex;
-          toast('✨ '+String(nxt+1).padStart(2,'0')+' · '+(topics[nxt]?.title||'')+' →');
+          toast(BRAND_FLOW_LABELS.awardQuiz);
+          openTopic(i,true,afterZp.fullyDone?0:afterZp.nextSubStep);
+          if(afterZp.fullyDone)startAutoAdvanceToNextZone(i);
+          return;
         }
         $('quiz-feedback').innerHTML='<p class="rg-feedback ok">'+esc(pick(q.activity.success,language))+'</p>';
-        if(!wasSolved)openTopic(i,true);
       }else{
         btn.classList.add('incorrect');
         $('quiz-feedback').innerHTML='<p class="rg-feedback warn">'+esc(ui.tryAgain)+' '+esc(pick(q.activity.hint,language))+'</p>';
@@ -2120,8 +2424,14 @@ function openTopic(i,keepActiveStep=false){
       persistState(false);
       updateProgressUI();
       const nowDone=isChecklistDone(state,i);
-      $('chk-status').textContent=nowDone?ui.checklistBonus:ui.checklistHint;
-      if(!wasDone&&nowDone)toast(ui.checklistBonus);
+      if($('chk-status'))$('chk-status').textContent=nowDone?ui.checklistBonus:ui.checklistHint;
+      if(!wasDone&&nowDone){
+        const afterZp=getZonePoints(state,i);
+        toast(BRAND_FLOW_LABELS.awardTeam);
+        if(afterZp.fullyDone)syncGlowNext();
+        openTopic(i,true,afterZp.fullyDone?0:afterZp.nextSubStep);
+        if(afterZp.fullyDone)startAutoAdvanceToNextZone(i);
+      }
     };
   });
   $('save-note-btn').onclick=async()=>{
@@ -2169,7 +2479,8 @@ function openMap(){
   const activeCount=Math.max(1,snap.onlineCount||0);
   const mapSvg=buildCityMapSvg({compact:false,snap,p,cls});
   const listHtml=topics.map((t,i)=>{
-    const done=p.completedSet.has(i);
+    const zp=getZonePoints(state,i);
+    const done=zp.zoneDone;
     const isFocus=cls.activeZoneIndex===i;
     const liveN=Number(snap.zoneCounts[i])||0;
     const zi=ZONE_IMPACT[i];
@@ -2178,7 +2489,7 @@ function openMap(){
       (liveN>0?'<span class="rg-status-on">● '+liveN+'</span>':'')+
       (isFocus?'<span class="rg-focus-badge">★ '+esc(ui.classFocusBadge)+'</span>':'')+
       '</div>'+
-      '<small class="meta">💧 +'+zi.waterL+' L · 🌱 +'+zi.carbonKg.toFixed(2)+' kg CO₂e</small>'+
+      '<small class="meta">✦ '+zp.total+'/40 · 💧 +'+zi.waterL+' L · 🌱 +'+zi.carbonKg.toFixed(2)+' kg CO₂e</small>'+
       '<div class="actions"><button type="button" data-map-go="'+i+'" class="primary">'+esc(ui.mapGo3D)+'</button><button type="button" data-map-task="'+i+'">'+esc(ui.mapOpenTask)+'</button></div></article>';
   }).join('');
 
@@ -2750,13 +3061,21 @@ $('fullscreen-button').onclick=async()=>{
   catch{toast(L('Bu tarayıcı tam ekranı desteklemiyor.'))}
 };
 
-// Auto-playing nature, flowing water & soft ambient music bed
-let ambientUserMuted=false;
+// Auto-playing nature, flowing water & soft ambient music bed (muted-video safe + always-visible toggle)
+let ambientUserMuted=(()=>{
+  try{return localStorage.getItem('regen-ambient-muted')==='1';}catch{return false;}
+})();
 function syncMusicBtn(playing){
-  const mb=$('music-button');
-  if(!mb)return;
-  mb.textContent=playing?L('♫ Müzik açık'):L('♫ Müzik');
-  mb.setAttribute('aria-pressed',playing?'true':'false');
+  const label=playing?BRAND_FLOW_LABELS.musicOn:BRAND_FLOW_LABELS.musicOff;
+  for(const id of ['music-button','header-music-button']){
+    const btn=$(id);
+    if(!btn)continue;
+    btn.textContent=label;
+    btn.setAttribute('aria-pressed',playing?'true':'false');
+    btn.title=BRAND_FLOW_LABELS.musicHint;
+    btn.classList.toggle('playing',Boolean(playing));
+    btn.classList.toggle('muted',!playing);
+  }
 }
 function tryAutoPlayAmbient(){
   if(ambientUserMuted)return;
@@ -2764,7 +3083,8 @@ function tryAutoPlayAmbient(){
   if(!a)return;
   const tv=$('entry-tutorial-video');
   const mv=$('modal-tutorial-video');
-  if((tv&&!tv.paused)||(mv&&!mv.paused))return;
+  // Do NOT block background music when the intro video is auto-playing muted!
+  if((tv&&!tv.paused&&!tv.muted)||(mv&&!mv.paused&&!mv.muted))return;
   a.volume=0.28;
   const p=a.play();
   if(p&&typeof p.then==='function'){
@@ -2773,29 +3093,49 @@ function tryAutoPlayAmbient(){
     syncMusicBtn(!a.paused);
   }
 }
-tryAutoPlayAmbient();
-const unlockAmbientOnce=()=>{
-  if(ambientUserMuted)return;
-  const a=$('ambient');
-  if(a&&a.paused)tryAutoPlayAmbient();
-};
-for(const ev of ['pointerdown','click','keydown']){
-  window.addEventListener(ev,unlockAmbientOnce,{passive:true});
-}
-
-$('music-button').onclick=async()=>{
+async function toggleAmbientMusic(){
   try{
     const a=$('ambient');
+    if(!a)return;
     if(a.paused){
       ambientUserMuted=false;
-      guide?.stop();a.volume=0.28;await a.play();
+      try{localStorage.setItem('regen-ambient-muted','0');}catch{}
+      guide?.stop();
+      // Mute entry video if it was playing unmuted so two audio tracks do not clash
+      const tv=$('entry-tutorial-video');
+      if(tv&&!tv.muted){
+        tv.muted=true;
+        const mb=$('tut-mute-btn');
+        if(mb)mb.textContent=PROJECT_GUIDE_LABELS.soundOn;
+      }
+      a.volume=0.28;
+      await a.play();
       syncMusicBtn(true);
     }else{
       ambientUserMuted=true;
+      try{localStorage.setItem('regen-ambient-muted','1');}catch{}
       a.pause();
       syncMusicBtn(false);
     }
   }catch{
+    syncMusicBtn(false);
     toast(L('Müzik bu tarayıcıda başlatılamadı.'));
   }
+}
+const ambEl=$('ambient');
+if(ambEl){
+  ambEl.addEventListener('playing',()=>syncMusicBtn(true));
+  ambEl.addEventListener('pause',()=>syncMusicBtn(false));
+}
+syncMusicBtn(Boolean(ambEl&&!ambEl.paused));
+tryAutoPlayAmbient();
+const unlockAmbientOnce=()=>{
+  if(ambientUserMuted)return;
+  const a=$('ambient');
+  if(a&&a.paused)tryAutoPlayAmbient(true);
 };
+for(const ev of ['pointerdown','click','keydown']){
+  window.addEventListener(ev,unlockAmbientOnce,{passive:true});
+}
+if($('music-button'))$('music-button').onclick=toggleAmbientMusic;
+if($('header-music-button'))$('header-music-button').onclick=toggleAmbientMusic;

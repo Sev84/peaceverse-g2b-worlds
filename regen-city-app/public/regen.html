@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="digital-gallery.css">
   <link rel="stylesheet" href="regen.css">
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
-  <link rel="icon" href="./assets/icon-192.png" type="image/png">
-  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="icon" href="./assets/icon-192.png?v=10" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png?v=10">
   <link rel="manifest" href="./manifest.webmanifest">
   <script type="module" src="./pwa.mjs"></script>
 </head>
@@ -20,7 +20,7 @@
   <div class="app-ui" id="app-ui">
     <header>
       <a class="brand" href="./regen.html">
-        <img class="brand-logo" src="assets/g2b-regen-logo.jpg" alt="G2B ReGen logo">
+        <img class="brand-logo" src="assets/regen-selected-logo.png" alt="STEMCYCLE G2B ReGen selected logo">
         <span>STEMCYCLE<small>G2B REGEN</small></span>
       </a>
       <div class="header-actions">
@@ -32,6 +32,7 @@
           <option value="uk">Українська</option>
         </select>
         <button id="online-pill" class="rg-online-pill" type="button" title="Online explorers &amp; visitor log">🟢 1</button>
+        <button id="header-music-button" class="rg-music-pill" type="button" aria-pressed="false" title="Background music">♫ Music</button>
         <button id="ranking-button" class="rg-rank-btn" type="button">🏆 Ranking</button>
         <button id="studio-button" class="rg-studio-btn" type="button">📸 Poster &amp; Score Card</button>
         <button id="passport-button" class="rg-passport-btn" type="button" hidden></button>
@@ -63,7 +64,7 @@
     <section id="welcome" class="welcome rg-entry" aria-label="STEMCYCLE G2B ReGen">
       <div class="rg-entry-left">
         <div class="rg-entry-brand">
-          <img src="assets/g2b-regen-logo.jpg" alt="G2B ReGen logo">
+          <img src="assets/regen-selected-logo.png" alt="STEMCYCLE G2B ReGen selected logo">
           <div>
             <p class="eyebrow" id="world-eyebrow"></p>
             <h1 id="world-title"></h1>
@@ -71,6 +72,7 @@
         </div>
         <p class="rg-entry-intro" id="world-intro"></p>
         <div id="entry-lang-pills" class="rg-entry-lang" data-language-options role="group" aria-label="Language"></div>
+        <div id="entry-poster-box" class="rg-entry-poster-card"></div>
         <div id="entry-tutorial-box" class="rg-tutorial-card"></div>
         <div id="entry-project-guide" class="rg-project-guide"></div>
         <div id="entry-map-box" class="rg-entry-map-card"></div>
@@ -129,6 +131,6 @@
     </dialog>
   </div>
   <audio id="ambient" src="assets/ambient-nature.mp3" autoplay loop preload="auto"></audio>
-  <script type="module" src="regen.js?v=9.0-entry-live-map-footprint"></script>
+  <script type="module" src="regen.js?v=10.0-brand-guest-music-autostep"></script>
 </body>
 </html>

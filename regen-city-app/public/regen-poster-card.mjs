@@ -122,14 +122,19 @@ export async function buildProgressPoster({ shots, explorer, explorerCode, score
   x.lineWidth = 4;
   x.strokeRect(42, 42, W - 84, H - 84);
 
-  const logo = await loadImg('./assets/g2b-regen-logo.jpg');
+  const logo = await loadImg('./assets/regen-selected-logo.png');
   if (logo) {
     x.save();
     x.beginPath();
     x.arc(154, 152, 86, 0, Math.PI * 2);
     x.closePath();
+    x.fillStyle = '#0b2824';
+    x.fill();
     x.clip();
-    x.drawImage(logo, 68, 66, 172, 172);
+    const s = Math.min(144 / logo.width, 144 / logo.height);
+    const dw = logo.width * s;
+    const dh = logo.height * s;
+    x.drawImage(logo, 154 - dw / 2, 152 - dh / 2, dw, dh);
     x.restore();
     x.strokeStyle = '#d9b86c';
     x.lineWidth = 5;
@@ -269,14 +274,19 @@ export async function buildScoreCard({ explorer, explorerCode, progress, topics,
   roundRect(ctx, 36, 36, W - 72, H - 72, 28);
   ctx.stroke();
 
-  const logo = await loadImg('./assets/g2b-regen-logo.jpg');
+  const logo = await loadImg('./assets/regen-selected-logo.png');
   if (logo) {
     ctx.save();
     ctx.beginPath();
     ctx.arc(136, 134, 62, 0, Math.PI * 2);
     ctx.closePath();
+    ctx.fillStyle = '#0b2824';
+    ctx.fill();
     ctx.clip();
-    ctx.drawImage(logo, 74, 72, 124, 124);
+    const s = Math.min(104 / logo.width, 104 / logo.height);
+    const dw = logo.width * s;
+    const dh = logo.height * s;
+    ctx.drawImage(logo, 136 - dw / 2, 134 - dh / 2, dw, dh);
     ctx.restore();
   }
 
