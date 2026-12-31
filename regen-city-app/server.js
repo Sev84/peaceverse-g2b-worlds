@@ -61,6 +61,11 @@ let todayVisits = 0;
 
 function checkRate(ip) {
   const now = Date.now();
+  if (rateBuckets.size > 200) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (now - v.start > 60000) rateBuckets.delete(k);
+    }
+  }
   const prev = rateBuckets.get(ip);
   if (!prev || now - prev.start > 60000) {
     rateBuckets.set(ip, { start: now, n: 1 });
