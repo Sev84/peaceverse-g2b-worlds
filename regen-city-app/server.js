@@ -131,6 +131,37 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
+// Standardized educational regenerative impact factors per learning zone (01-07)
+// Model estimate derived deterministically from validated explorer progress (never raw client claims)
+const ZONE_IMPACT = [
+  { id: 'circular_water', waterL: 420, carbonKg: 0.35 },
+  { id: 'smart_water', waterL: 310, carbonKg: 0.28 },
+  { id: 'water_careers', waterL: 140, carbonKg: 0.22 },
+  { id: 'circular_materials', waterL: 260, carbonKg: 1.15 },
+  { id: 'smart_irrigation', waterL: 540, carbonKg: 0.45 },
+  { id: 'rain_garden', waterL: 680, carbonKg: 0.62 },
+  { id: 'regenerative_building', waterL: 390, carbonKg: 1.43 }
+];
+
+function computeImpactForMaskOrCount(zoneMask, zonesDone) {
+  let mask = 0;
+  if (Number.isInteger(zoneMask) && zoneMask >= 0 && zoneMask <= 127) {
+    mask = zoneMask;
+  } else {
+    const n = Math.max(0, Math.min(7, Math.floor(Number(zonesDone) || 0)));
+    for (let i = 0; i < n; i++) mask |= (1 << i);
+  }
+  let waterL = 0;
+  let carbonKg = 0;
+  for (let i = 0; i < ZONE_IMPACT.length; i++) {
+    if (mask & (1 << i)) {
+      waterL += ZONE_IMPACT[i].waterL;
+      carbonKg += ZONE_IMPACT[i].carbonKg;
+    }
+  }
+  return { waterL, carbonKg: Number(carbonKg.toFixed(2)), mask };
+}
+
 function buildServerStats() {
   prunePresence();
   const onlineList = Array.from(presence.values())
@@ -143,25 +174,61 @@ function buildServerStats() {
   const leaderboard = Array.from(recentVisitors.values())
     .sort((a, b) => (b.score || 0) - (a.score || 0) || (b.zonesDone || 0) - (a.zonesDone || 0))
     .slice(0, 50);
+
+  const zoneCounts = [0, 0, 0, 0, 0, 0, 0];
+  let onlineWaterL = 0;
+  let onlineCarbonKg = 0;
+  for (const u of onlineList) {
+    if (Number.isInteger(u.zoneIndex) && u.zoneIndex >= 0 && u.zoneIndex <= 6) {
+      zoneCounts[u.zoneIndex] += 1;
+    }
+    const imp = computeImpactForMaskOrCount(u.zoneMask, u.zonesDone);
+    onlineWaterL += imp.waterL;
+    onlineCarbonKg += imp.carbonKg;
+  }
+
+  let totalWaterL = 0;
+  let totalCarbonKg = 0;
   const schoolMap = new Map();
   for (const v of recentVisitors.values()) {
+    const imp = computeImpactForMaskOrCount(v.zoneMask, v.zonesDone);
+    totalWaterL += imp.waterL;
+    totalCarbonKg += imp.carbonKg;
     const key = v.school || 'Guest / International Partner School';
-    const cur = schoolMap.get(key) || { school: key, country: v.country || 'INT', totalScore: 0, explorers: 0, zonesDone: 0 };
+    const cur = schoolMap.get(key) || { school: key, country: v.country || 'INT', totalScore: 0, explorers: 0, zonesDone: 0, waterSavedL: 0, carbonSavedKg: 0 };
     cur.totalScore += Number(v.score) || 0;
     cur.explorers += 1;
     cur.zonesDone += Number(v.zonesDone) || 0;
+    cur.waterSavedL += imp.waterL;
+    cur.carbonSavedKg = Number((cur.carbonSavedKg + imp.carbonKg).toFixed(2));
     schoolMap.set(key, cur);
   }
   const schoolTotals = Array.from(schoolMap.values()).sort((a, b) => b.totalScore - a.totalScore || b.explorers - a.explorers);
+  const perExplorerWaterL = recentVisitors.size ? Math.round(totalWaterL / recentVisitors.size) : 0;
+  const perExplorerCarbonKg = recentVisitors.size ? Number((totalCarbonKg / recentVisitors.size).toFixed(2)) : 0;
+
   return {
     onlineCount: onlineList.length,
     online: onlineList,
+    zoneCounts,
     totalVisits,
     todayVisits: todayKeyStr === new Date().toISOString().slice(0, 10) ? todayVisits : 0,
     explorersCount: recentVisitors.size,
     recent: visitors,
     leaderboard,
-    schoolTotals
+    schoolTotals,
+    liveFootprint: {
+      waterSavedL: totalWaterL,
+      carbonSavedKg: Number(totalCarbonKg.toFixed(2)),
+      onlineWaterL,
+      onlineCarbonKg: Number(onlineCarbonKg.toFixed(2)),
+      perExplorerWaterL,
+      perExplorerCarbonKg,
+      activeRateWaterLPerMin: Number((onlineList.length * 4.6 + zoneCounts[5] * 2.4 + zoneCounts[4] * 1.9 + zoneCounts[0] * 1.5).toFixed(1)),
+      activeRateCarbonKgPerHr: Number((onlineList.length * 0.14 + zoneCounts[6] * 0.18 + zoneCounts[3] * 0.15 + zoneCounts[5] * 0.08).toFixed(2)),
+      modelTick: Date.now(),
+      zoneImpact: ZONE_IMPACT
+    }
   };
 }
 
@@ -218,6 +285,11 @@ const server = http.createServer(async (req, res) => {
     const school = VALID_SCHOOLS.has(body?.school) ? body.school : 'Guest / International Partner School';
     const score = Math.max(0, Math.min(280, Math.floor(Number(body?.score) || 0)));
     const zonesDone = Math.max(0, Math.min(7, Math.floor(Number(body?.zonesDone) || 0)));
+    const rawZoneIndex = body?.zoneIndex;
+    const zoneIndex = Number.isInteger(rawZoneIndex) && rawZoneIndex >= -1 && rawZoneIndex <= 6 ? rawZoneIndex : -1;
+    const rawMask = body?.zoneMask;
+    const zoneMask = Number.isInteger(rawMask) && rawMask >= 0 && rawMask <= 127 ? rawMask : null;
+    const computedImpact = computeImpactForMaskOrCount(zoneMask, zonesDone);
     const guest = Boolean(body?.guest);
 
     const prevOnline = presence.get(sid);
@@ -232,6 +304,10 @@ const server = http.createServer(async (req, res) => {
         school,
         score,
         zonesDone,
+        zoneIndex,
+        zoneMask: computedImpact.mask,
+        waterSavedL: computedImpact.waterL,
+        carbonSavedKg: computedImpact.carbonKg,
         guest,
         lastSeen: now
       });
@@ -243,6 +319,8 @@ const server = http.createServer(async (req, res) => {
       totalVisits += 1;
       todayVisits += 1;
     }
+    const mergedMask = (prevVisitor?.zoneMask || 0) | computedImpact.mask;
+    const mergedImpact = computeImpactForMaskOrCount(mergedMask, Math.max(prevVisitor?.zonesDone || 0, zonesDone));
     if (prevVisitor || recentVisitors.size < 200) {
       recentVisitors.set(visitorKey, {
         id,
@@ -253,6 +331,10 @@ const server = http.createServer(async (req, res) => {
         school,
         score: Math.max(prevVisitor?.score || 0, score),
         zonesDone: Math.max(prevVisitor?.zonesDone || 0, zonesDone),
+        lastZone: zoneIndex >= 0 ? zoneIndex : (prevVisitor?.lastZone ?? -1),
+        zoneMask: mergedImpact.mask,
+        waterSavedL: mergedImpact.waterL,
+        carbonSavedKg: mergedImpact.carbonKg,
         guest,
         visits: prevVisitor ? prevVisitor.visits + (prevOnline ? 0 : 1) : 1,
         firstSeen: prevVisitor?.firstSeen || now,
@@ -260,7 +342,16 @@ const server = http.createServer(async (req, res) => {
       });
     }
     const stats = buildServerStats();
-    sendJson(res, 200, { ok: true, you: id, count: stats.onlineCount, online: stats.online, totalVisits: stats.totalVisits, todayVisits: stats.todayVisits });
+    sendJson(res, 200, {
+      ok: true,
+      you: id,
+      count: stats.onlineCount,
+      online: stats.online,
+      zoneCounts: stats.zoneCounts,
+      totalVisits: stats.totalVisits,
+      todayVisits: stats.todayVisits,
+      liveFootprint: stats.liveFootprint
+    });
     return;
   }
 

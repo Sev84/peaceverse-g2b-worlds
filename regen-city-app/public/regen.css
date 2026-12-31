@@ -1386,6 +1386,128 @@ body.regen .rg-tutorial-modal-video {
   border: 2px solid var(--rg-deep);
 }
 
+body.regen .rg-tut-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+body.regen .rg-tut-caption-bar {
+  margin-top: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(229, 198, 126, 0.32);
+  border-radius: 9px;
+  padding: 6px 9px;
+  display: grid;
+  gap: 5px;
+}
+
+body.regen .rg-tut-caption-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.38;
+  color: #f8f6ee;
+  min-height: 1.4em;
+}
+
+body.regen .rg-tut-lang-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+body.regen .rg-tut-lang-pills button {
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-weight: 750;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8e7e0;
+  cursor: pointer;
+}
+
+body.regen .rg-tut-lang-pills button.active {
+  background: var(--rg-gold);
+  border-color: var(--rg-gold);
+  color: var(--rg-deep);
+}
+
+body.regen .rg-tut-auto-tag {
+  display: inline-block;
+  margin-left: auto;
+  font-size: 9px;
+  font-weight: 700;
+  color: #82f0b8;
+}
+
+body.regen .rg-project-guide {
+  background: rgba(246, 245, 238, 0.11);
+  border: 1px solid rgba(229, 198, 126, 0.42);
+  border-radius: 13px;
+  padding: 9px 11px;
+  display: grid;
+  gap: 7px;
+}
+
+body.regen .rg-pg-head {
+  font-size: 11.5px;
+  font-weight: 750;
+  color: #f7e6b7;
+}
+
+body.regen .rg-pg-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  font-size: 10px;
+  color: #e2eee7;
+  line-height: 1.3;
+}
+
+body.regen .rg-pg-steps span {
+  background: rgba(6, 24, 21, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 2.5px 8px;
+}
+
+body.regen .rg-pg-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.regen .rg-pg-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4.5px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 750;
+  text-decoration: none;
+  color: #0c2623;
+  background: var(--rg-gold);
+  border: 1px solid var(--rg-gold);
+}
+
+body.regen .rg-pg-link:hover {
+  filter: brightness(1.06);
+}
+
+body.regen .rg-pg-link.secondary {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f6f4ea;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+body.regen .rg-pg-link.secondary:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
 /* Floating PEACEVERSE-style Step-by-Step Route Stepper */
 body.regen .rg-stepper {
   position: absolute;
@@ -1863,3 +1985,486 @@ body.regen .rg-status-on {
     grid-template-columns: 1fr;
   }
 }
+
+/* Entry Live Map, Real-Time Monitoring & Converted Carbon/Water Footprint */
+@keyframes rgMapPulse {
+  0% { transform: scale(0.95); opacity: 0.9; }
+  65% { transform: scale(1.42); opacity: 0; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+
+@keyframes rgFootprintFlash {
+  0% { box-shadow: 0 0 0 0 rgba(91, 212, 155, 0.75); }
+  100% { box-shadow: 0 0 0 12px rgba(91, 212, 155, 0); }
+}
+
+body.regen .rg-map-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rgMapPulse 1.85s ease-out infinite;
+  pointer-events: none;
+}
+
+body.regen .welcome.rg-entry {
+  width: min(1020px, calc(100vw - 310px));
+  max-width: 1020px;
+  padding: 20px;
+  gap: 18px;
+}
+
+body.regen .rg-entry-left {
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+body.regen .rg-entry-form {
+  align-self: start;
+  position: sticky;
+  top: 0;
+}
+
+body.regen .rg-entry-map-card {
+  background: rgba(8, 30, 27, 0.78);
+  border: 1px solid rgba(110, 210, 165, 0.38);
+  border-radius: 15px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+  box-shadow: 0 10px 26px rgba(4, 15, 14, 0.32);
+}
+
+body.regen .rg-entry-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body.regen .rg-entry-map-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 750;
+  color: #f4f7f2;
+  letter-spacing: 0.01em;
+}
+
+body.regen .rg-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 211, 138, 0.18);
+  color: #82f0b8;
+  border: 1px solid rgba(91, 212, 155, 0.42);
+}
+
+body.regen .rg-entry-map-open {
+  padding: 4px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid rgba(229, 198, 126, 0.55);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f6e7bd;
+  cursor: pointer;
+}
+
+body.regen .rg-entry-map-open:hover {
+  background: rgba(229, 198, 126, 0.24);
+}
+
+body.regen .rg-entry-map-svg-wrap {
+  background: #cfe4d5;
+  border: 1px solid rgba(229, 198, 126, 0.45);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+body.regen .rg-entry-map-svg-wrap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+body.regen .rg-live-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+body.regen .rg-live-kpi {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 5px 6px;
+  text-align: center;
+}
+
+body.regen .rg-live-kpi strong {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.1;
+  color: #fff;
+}
+
+body.regen .rg-live-kpi span {
+  display: block;
+  font-size: 9.2px;
+  color: #bad5c9;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.regen .rg-footprint-mini-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+body.regen .rg-fp-card {
+  border-radius: 10px;
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: grid;
+  gap: 2px;
+}
+
+body.regen .rg-fp-card.water {
+  background: linear-gradient(135deg, rgba(16, 91, 125, 0.56), rgba(10, 52, 74, 0.68));
+  border-color: rgba(103, 216, 255, 0.42);
+}
+
+body.regen .rg-fp-card.carbon {
+  background: linear-gradient(135deg, rgba(24, 92, 62, 0.58), rgba(13, 52, 36, 0.68));
+  border-color: rgba(114, 232, 166, 0.42);
+}
+
+body.regen .rg-fp-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #d7ecf4;
+}
+
+body.regen .rg-fp-card.carbon .rg-fp-top {
+  color: #d7f3e3;
+}
+
+body.regen .rg-fp-card strong {
+  font-size: 15px;
+  line-height: 1.15;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+body.regen .rg-fp-sub {
+  font-size: 9.3px;
+  color: #cde3ec;
+}
+
+body.regen .rg-fp-card.carbon .rg-fp-sub {
+  color: #c8e8d6;
+}
+
+body.regen .rg-fp-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+body.regen .rg-fp-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+body.regen .rg-fp-card.water .rg-fp-bar > i {
+  background: linear-gradient(90deg, #5ec9f8, #a5ecff);
+}
+
+body.regen .rg-fp-card.carbon .rg-fp-bar > i {
+  background: linear-gradient(90deg, #4fd992, #e5c67e);
+}
+
+body.regen .rg-live-feed {
+  display: grid;
+  gap: 4px;
+  max-height: 82px;
+  overflow-y: auto;
+  padding-top: 2px;
+}
+
+body.regen .rg-live-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #e4f2eb;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 7px;
+  padding: 3.5px 7px;
+}
+
+body.regen .rg-live-item-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+body.regen .rg-live-item-left span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.regen .rg-live-zone-tag {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 750;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(229, 198, 126, 0.22);
+  color: #f6e3ae;
+  border: 1px solid rgba(229, 198, 126, 0.42);
+}
+
+body.regen .rg-live-empty {
+  font-size: 10px;
+  color: #bcd3c8;
+  margin: 0;
+}
+
+body.regen .rg-model-note {
+  font-size: 9px;
+  color: #b4cec2;
+  margin: 0;
+  line-height: 1.3;
+}
+
+/* In-World Live Telemetry HUD (top-right, clear of stepper & controls) */
+body.regen .rg-world-telemetry {
+  position: absolute;
+  top: 130px;
+  right: 16px;
+  width: 244px;
+  z-index: 5;
+  background: rgba(10, 34, 31, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(114, 232, 166, 0.48);
+  border-radius: 14px;
+  padding: 9px 11px;
+  color: #f4f7f2;
+  box-shadow: 0 10px 26px rgba(4, 15, 14, 0.38);
+  pointer-events: auto;
+  display: grid;
+  gap: 7px;
+  transition: width 0.2s ease, padding 0.2s ease;
+}
+
+body.regen .rg-world-telemetry.flash {
+  animation: rgFootprintFlash 0.9s ease-out;
+}
+
+body.regen .rg-world-telemetry.collapsed {
+  width: auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+
+body.regen .rg-wt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+body.regen .rg-wt-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #b5f4d4;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+body.regen .rg-wt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+body.regen .rg-wt-btn {
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f6f4ea;
+  cursor: pointer;
+}
+
+body.regen .rg-wt-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+body.regen .rg-wt-compact-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+body.regen .rg-wt-row {
+  display: grid;
+  gap: 3px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.regen .rg-wt-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
+body.regen .rg-wt-row-top strong {
+  font-size: 12.5px;
+  color: #fff;
+}
+
+body.regen .rg-wt-row-sub {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.2px;
+  color: #bed6cb;
+}
+
+body.regen .rg-wt-mini-map {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(229, 198, 126, 0.35);
+  background: #d5e6db;
+  cursor: pointer;
+}
+
+body.regen .rg-wt-mini-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 92px;
+}
+
+/* Full map live footprint breakdown */
+body.regen .rg-map-fp-panel {
+  background: #f1f7f3;
+  border: 1px solid #bfd4c7;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+body.regen .rg-map-fp-bars {
+  display: grid;
+  gap: 6px;
+}
+
+body.regen .rg-map-fp-bar-row {
+  display: grid;
+  grid-template-columns: 140px 1fr 124px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+body.regen .rg-dual-bar {
+  display: grid;
+  gap: 2px;
+}
+
+body.regen .rg-dual-bar i {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+}
+
+body.regen .rg-dual-bar i.w {
+  background: linear-gradient(90deg, #1b7ea8, #63d2ff);
+}
+
+body.regen .rg-dual-bar i.c {
+  background: linear-gradient(90deg, #218456, #6ee2a0);
+}
+
+body.regen .rg-map-live-feed {
+  background: #fff;
+  border: 1px solid var(--rg-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 10px;
+}
+
+body.regen .rg-map-live-feed h4 {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--rg-deep);
+}
+
+body.regen .rg-map-live-feed .rg-live-item {
+  color: var(--rg-deep);
+  background: #eff6f2;
+}
+
+body.regen .rg-map-live-feed .rg-live-zone-tag {
+  background: #0f332c;
+  color: var(--rg-gold);
+  border-color: #0f332c;
+}
+
+@media (max-width: 920px) {
+  body.regen .welcome.rg-entry {
+    width: calc(100vw - 24px);
+  }
+  body.regen .rg-live-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.regen .rg-world-telemetry {
+    top: auto;
+    bottom: 138px;
+    right: 10px;
+    width: min(220px, calc(100vw - 20px));
+  }
+  body.regen .rg-map-fp-bar-row {
+    grid-template-columns: 105px 1fr 94px;
+    font-size: 10px;
+  }
+}
+

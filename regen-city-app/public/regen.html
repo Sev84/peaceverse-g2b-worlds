@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="digital-gallery.css">
   <link rel="stylesheet" href="regen.css">
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+  <link rel="icon" href="./assets/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <script type="module" src="./pwa.mjs"></script>
@@ -53,6 +54,7 @@
       <button id="narration-button" type="button">♫ Audio guide · EN / TR</button>
       <button id="xr-help-button" type="button">VR / AR · Device support</button>
       <div id="topic-list"></div>
+      <a class="world-link" id="link-portal" href="https://stemcycle-regen-portal-93802979559.europe-west2.run.app" target="_blank" rel="noopener noreferrer" style="background:#f2ead0;color:#123630;font-weight:750;border:1px solid #d4bc79">🌐 Project Site / Portal V5 ↗</a>
       <a class="world-link" id="link-peaceverse" href="./experience.html">Back to PEACEVERSE ↗</a>
       <a class="world-link" id="link-treelab" href="./tree-lab/regen.html">School Tree Lab ↗</a>
       <a class="world-link" id="link-resources" href="./resources.html">Documents &amp; Suggestion Board ↗</a>
@@ -70,6 +72,8 @@
         <p class="rg-entry-intro" id="world-intro"></p>
         <div id="entry-lang-pills" class="rg-entry-lang" data-language-options role="group" aria-label="Language"></div>
         <div id="entry-tutorial-box" class="rg-tutorial-card"></div>
+        <div id="entry-project-guide" class="rg-project-guide"></div>
+        <div id="entry-map-box" class="rg-entry-map-card"></div>
         <div id="entry-chips" class="rg-entry-chips"></div>
         <p class="rg-entry-note" id="concept-note"></p>
         <p id="load-status" role="status" aria-live="polite"></p>
@@ -77,6 +81,7 @@
       <div id="entry-auth-panel" class="rg-entry-form"></div>
     </section>
 
+    <aside id="world-live-telemetry" class="rg-world-telemetry" hidden aria-label="Live carbon and water footprint telemetry"></aside>
     <nav id="route-stepper" class="rg-stepper" hidden aria-label="Step-by-step route"></nav>
     <div id="crosshair" hidden>+</div>
     <button id="interact" class="interact" type="button" hidden>E · Open mission</button>
@@ -124,6 +129,6 @@
     </dialog>
   </div>
   <audio id="ambient" src="assets/ambient-nature.mp3" autoplay loop preload="auto"></audio>
-  <script type="module" src="regen.js?v=8.0-cobble-glow-nature"></script>
+  <script type="module" src="regen.js?v=9.0-entry-live-map-footprint"></script>
 </body>
 </html>

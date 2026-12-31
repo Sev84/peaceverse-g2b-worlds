@@ -378,6 +378,214 @@ const LIVE_LABELS={
 
 translateStatic();
 mountLanguages();
+
+// Standardized educational regenerative impact factors per learning zone (01-07)
+// Matches server.js exactly; shown transparently as model-based live impact tied to explorer progress
+const PROJECT_SITE_URL='https://stemcycle-regen-portal-93802979559.europe-west2.run.app';
+const PROJECT_PADLET_URL='https://padlet.com/thegreenactstobluefuture/1-stemcycle-g2b-regen-the-green-acts-to-blue-futures-project-s023f3o6fjczs6nxhiqg';
+const PROJECT_RESOURCES_URL='https://sev84.github.io/peaceverse-g2b-worlds/resources.html';
+
+const ZONE_IMPACT=[
+  {id:'circular_water',waterL:420,carbonKg:0.35},
+  {id:'smart_water',waterL:310,carbonKg:0.28},
+  {id:'water_careers',waterL:140,carbonKg:0.22},
+  {id:'circular_materials',waterL:260,carbonKg:1.15},
+  {id:'smart_irrigation',waterL:540,carbonKg:0.45},
+  {id:'rain_garden',waterL:680,carbonKg:0.62},
+  {id:'regenerative_building',waterL:390,carbonKg:1.43}
+];
+const GOAL_WATER_PER_EXPLORER=ZONE_IMPACT.reduce((a,z)=>a+z.waterL,0); // 2740 L
+const GOAL_CARBON_PER_EXPLORER=Number(ZONE_IMPACT.reduce((a,z)=>a+z.carbonKg,0).toFixed(2)); // 4.50 kg CO2e
+
+const LIVE_MAP_LABELS={
+  en:{
+    cardTitle:'Interactive City Map & Live Monitor',
+    liveBadge:'LIVE',
+    fullMap:'Full Map',
+    tapPinHint:'Click any numbered zone (01–07) to jump directly into 3D.',
+    kpiZoneActive:'Active Zone',
+    kpiProgress:'My Route',
+    feedTitle:'Active Explorers Right Now',
+    feedEmpty:'No other live explorers yet — enter the 3D city to appear on the map!',
+    atPlaza:'Entry / Plaza',
+    zoneShort:'Zone',
+    waterFpTitle:'Transformed Water Footprint',
+    carbonFpTitle:'Transformed Carbon Footprint',
+    waterUnit:'L saved',
+    carbonUnit:'kg CO₂e avoided',
+    youShare:'You',
+    rateLabel:'live rate',
+    treeEq:'tree-days eq.',
+    modelNote:'Model estimate combining live explorer zone completions with standardized per-zone benchmarks.',
+    worldHudTitle:'LIVE IMPACT',
+    waterShort:'Water',
+    worldHudHide:'Hide',
+    worldHudMap:'Map',
+    zoneBreakdownTitle:'Per-Zone Transformed Water & Carbon Impact',
+    schoolWaterCol:'Water / Carbon'
+  },
+  tr:{
+    cardTitle:'Etkileşimli Şehir Haritası & Canlı İzlem',
+    liveBadge:'CANLI',
+    fullMap:'Tam Harita',
+    tapPinHint:'Doğrudan 3B dünyaya gitmek için numaralı bölgelere (01–07) tıklayın.',
+    kpiZoneActive:'Aktif Bölge',
+    kpiProgress:'Rotam',
+    feedTitle:'Şu An Aktif Kâşifler',
+    feedEmpty:'Başka canlı kâşif henüz yok — haritada görünmek için 3B şehre girin!',
+    atPlaza:'Giriş / Meydan',
+    zoneShort:'Bölge',
+    waterFpTitle:'Dönüştürülen Su Ayak İzi',
+    carbonFpTitle:'Dönüştürülen Karbon Ayak İzi',
+    waterUnit:'L tasarruf',
+    carbonUnit:'kg CO₂e önlendi',
+    youShare:'Sen',
+    rateLabel:'canlı hız',
+    treeEq:'ağaç-gün eşd.',
+    modelNote:'Canlı kâşif bölge tamamlamalarıyla standart bölge ölçütlerini birleştiren model tahmini.',
+    worldHudTitle:'CANLI ETKİ',
+    waterShort:'Su Ayak İzi',
+    worldHudHide:'Gizle',
+    worldHudMap:'Harita',
+    zoneBreakdownTitle:'Bölge Bazlı Dönüştürülen Su ve Karbon Etkisi',
+    schoolWaterCol:'Su / Karbon'
+  },
+  ro:{
+    cardTitle:'Harta Interactivă & Monitor Live',
+    liveBadge:'LIVE',
+    fullMap:'Hartă completă',
+    tapPinHint:'Fă click pe o zonă numerotată (01–07) pentru a intra direct în 3D.',
+    kpiZoneActive:'Zonă activă',
+    kpiProgress:'Traseul meu',
+    feedTitle:'Exploratori activi acum',
+    feedEmpty:'Niciun alt explorator live încă — intră în orașul 3D pentru a apărea!',
+    atPlaza:'Intrare / Piață',
+    zoneShort:'Zona',
+    waterFpTitle:'Amprenta de apă transformată',
+    carbonFpTitle:'Amprenta de carbon transformată',
+    waterUnit:'L economisiți',
+    carbonUnit:'kg CO₂e evitați',
+    youShare:'Tu',
+    rateLabel:'ritm live',
+    treeEq:'zile-copac echiv.',
+    modelNote:'Estimare model bazată pe progresul live al exploratorilor și factori standard per zonă.',
+    worldHudTitle:'IMPACT LIVE',
+    waterShort:'Apă',
+    worldHudHide:'Ascunde',
+    worldHudMap:'Hartă',
+    zoneBreakdownTitle:'Impact apă & carbon per zonă',
+    schoolWaterCol:'Apă / Carbon'
+  },
+  uk:{
+    cardTitle:'Інтерактивна карта & Моніторинг Live',
+    liveBadge:'LIVE',
+    fullMap:'Повна карта',
+    tapPinHint:'Натисніть на зону (01–07), щоб перейти прямо у 3D-місто.',
+    kpiZoneActive:'Активна зона',
+    kpiProgress:'Мій маршрут',
+    feedTitle:'Активні дослідники зараз',
+    feedEmpty:'Поки немає інших онлайн — увійдіть у 3D-місто, щоб з’явитися на карті!',
+    atPlaza:'Вхід / Площа',
+    zoneShort:'Зона',
+    waterFpTitle:'Трансформований водний слід',
+    carbonFpTitle:'Трансформований вуглецевий слід',
+    waterUnit:'л збережено',
+    carbonUnit:'кг CO₂e зменшено',
+    youShare:'Ви',
+    rateLabel:'темп live',
+    treeEq:'дерево-днів екв.',
+    modelNote:'Модельна оцінка на основі живого прогресу дослідників і стандартних показників зон.',
+    worldHudTitle:'ЖИВИЙ ВПЛИВ',
+    waterShort:'Вода',
+    worldHudHide:'Сховати',
+    worldHudMap:'Карта',
+    zoneBreakdownTitle:'Внесок кожної зони (вода та вуглець)',
+    schoolWaterCol:'Вода / Вуглець'
+  }
+}[language]||{};
+
+const PROJECT_GUIDE_LABELS={
+  en:{
+    title:'New here? Quick Guide & Official Project Links',
+    s1:'1. Watch the intro clip',
+    s2:'2. Pick school & enter 3D',
+    s3:'3. Finish steps 01–07 & download Poster',
+    portal:'🌐 Project Portal V5 ↗',
+    padlet:'▣ Main Project Padlet ↗',
+    docs:'📄 Project Docs ↗',
+    autoTag:'AUTOPLAY · ENTRY ONLY',
+    soundOn:'🔊 Unmute',
+    soundOff:'🔇 Mute'
+  },
+  tr:{
+    title:'İlk kez mi geliyorsun? Hızlı Rehber ve Proje Bağlantıları',
+    s1:'1. Tanıtım videosunu izle',
+    s2:'2. Okul seç & 3B’ye gir',
+    s3:'3. 01–07 adımlarını bitir, Poster indir',
+    portal:'🌐 Proje Sitesi / Portal V5 ↗',
+    padlet:'▣ Ana Proje Padlet’i ↗',
+    docs:'📄 Belgeler ve Rehber ↗',
+    autoTag:'OTOMATİK · YALNIZ GİRİŞTE',
+    soundOn:'🔊 Sesi Aç',
+    soundOff:'🔇 Sessize Al'
+  },
+  ro:{
+    title:'Ești nou aici? Ghid rapid și linkurile proiectului',
+    s1:'1. Urmărește video intro',
+    s2:'2. Alege școala & intră în 3D',
+    s3:'3. Finalizează 01–07 & descarcă Poster',
+    portal:'🌐 Site-ul Proiectului / Portal V5 ↗',
+    padlet:'▣ Padlet-ul Principal ↗',
+    docs:'📄 Documente & Ghid ↗',
+    autoTag:'AUTO · DOAR LA INTRARE',
+    soundOn:'🔊 Sunet',
+    soundOff:'🔇 Mut'
+  },
+  uk:{
+    title:'Вперше тут? Швидкий гід і посилання проєкту',
+    s1:'1. Переглянь інтро-відео',
+    s2:'2. Обери школу й увійди в 3D',
+    s3:'3. Пройди 01–07 і завантаж Постер',
+    portal:'🌐 Сайт проєкту / Portal V5 ↗',
+    padlet:'▣ Головний Padlet ↗',
+    docs:'📄 Документи та гід ↗',
+    autoTag:'АВТО · ЛИШЕ НА ВХОДІ',
+    soundOn:'🔊 Звук',
+    soundOff:'🔇 Без звуку'
+  }
+}[language]||{};
+
+const TUTORIAL_CUES={
+  en:[
+    [0,3.75,'Welcome to the STEM Cycle green-to-blue virtual exhibition.'],
+    [3.75,8.9,'Explore each district, listen to its explanation, and read the design challenge.'],
+    [8.9,14.85,'The Padlet button opens our project hub in another tab. Follow your team’s current instructions there.'],
+    [14.85,99,'Prepare a card or model, include test evidence, and request teacher review before it is selected for the exhibition.']
+  ],
+  tr:[
+    [0,3.75,'STEM Cycle yeşilden maviye sanal sergisine hoş geldiniz.'],
+    [3.75,8.9,'Her bölgeyi keşfedin, açıklamasını dinleyin ve tasarım görevini okuyun.'],
+    [8.9,14.85,'Padlet düğmesi proje merkezini açar. Orada takımınızın güncel yönergelerini izleyin.'],
+    [14.85,99,'Kart veya modelinizi test kanıtlarıyla hazırlayın ve sergiye alınmadan önce öğretmen incelemesine sunun.']
+  ],
+  ro:[
+    [0,3.75,'Bine ați venit la expoziția virtuală STEM Cycle de la verde la albastru.'],
+    [3.75,8.9,'Explorați fiecare zonă, ascultați explicațiile și citiți provocarea de design.'],
+    [8.9,14.85,'Butonul Padlet deschide centrul proiectului. Urmați acolo instrucțiunile actuale ale echipei.'],
+    [14.85,99,'Pregătiți un card sau un model cu dovezi de testare și solicitați evaluarea profesorului pentru expoziție.']
+  ],
+  uk:[
+    [0,3.75,'Ласкаво просимо до віртуальної виставки STEM Cycle від зеленого до блакитного.'],
+    [3.75,8.9,'Досліджуйте кожен район, слухайте пояснення та читайте дизайнерське завдання.'],
+    [8.9,14.85,'Кнопка Padlet відкриває центр проєкту. Виконуйте там актуальні інструкції вашої команди.'],
+    [14.85,99,'Підготуйте картку або модель із доказами тестування та подайте на перевірку вчителю перед виставкою.']
+  ]
+};
+
+let tutorialCaptionLang=language;
+let worldTelemetryCollapsed=false;
+let lastKnownLocalWaterL=0;
+let lastKnownLocalCarbonKg=0;
 document.title='STEMCYCLE G2B ReGen · 3D City';
 
 const GOOGLE_G_SVG='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>';
@@ -462,6 +670,46 @@ function formatVisitDate(ms){
   return new Date(ms).toLocaleString(language==='uk'?'uk-UA':language==='ro'?'ro-RO':language==='tr'?'tr-TR':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 }
 
+function getLocalZoneMask(){
+  const p=computeProgress(state,language);
+  let mask=0;
+  for(const idx of p.completedSet||[]){
+    if(Number.isInteger(idx)&&idx>=0&&idx<=6)mask|=(1<<idx);
+  }
+  return mask;
+}
+
+function computeImpactFromMaskOrCount(zoneMask,zonesDone){
+  let mask=0;
+  if(Number.isInteger(zoneMask)&&zoneMask>=0&&zoneMask<=127){
+    mask=zoneMask;
+  }else{
+    const n=Math.max(0,Math.min(7,Math.floor(Number(zonesDone)||0)));
+    for(let i=0;i<n;i++)mask|=(1<<i);
+  }
+  let waterL=0;
+  let carbonKg=0;
+  for(let i=0;i<ZONE_IMPACT.length;i++){
+    if(mask&(1<<i)){
+      waterL+=ZONE_IMPACT[i].waterL;
+      carbonKg+=ZONE_IMPACT[i].carbonKg;
+    }
+  }
+  return {waterL,carbonKg:Number(carbonKg.toFixed(2)),mask};
+}
+
+function fmtNum(val,decimals=0){
+  const loc=language==='uk'?'uk-UA':language==='ro'?'ro-RO':language==='tr'?'tr-TR':'en-GB';
+  return Number(val||0).toLocaleString(loc,{minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+}
+
+function zoneTagFor(zIdx){
+  if(Number.isInteger(zIdx)&&zIdx>=0&&zIdx<=6){
+    return LIVE_MAP_LABELS.zoneShort+' '+String(zIdx+1).padStart(2,'0');
+  }
+  return LIVE_MAP_LABELS.atPlaza;
+}
+
 function buildCommunitySnapshot(){
   const now=Date.now();
   const ONLINE_WINDOW=2*60*1000;
@@ -473,7 +721,9 @@ function buildCommunitySnapshot(){
     const key='fb:'+(d.uid||username.toLowerCase()+'|'+school);
     const lastMs=toMillis(d.lastSeenAt)||toMillis(d.updatedAt);
     const firstMs=toMillis(d.createdAt)||lastMs;
-    const zones=Array.isArray(d.solvedZones)?new Set([...(d.readZones||[]),...d.solvedZones]).size:(d.readZones?.length||0);
+    const zoneSet=new Set([...(d.readZones||[]),...(d.solvedZones||[])].filter(n=>Number.isInteger(n)&&n>=0&&n<=6));
+    let mask=0;for(const z of zoneSet)mask|=(1<<z);
+    const imp=computeImpactFromMaskOrCount(mask,zoneSet.size);
     byKey.set(key,{
       key,
       source:'firebase',
@@ -483,7 +733,11 @@ function buildCommunitySnapshot(){
       country:d.country||getSchool(school).country||'INT',
       school,
       score:Number(d.score)||0,
-      zonesDone:Math.min(7,zones),
+      zonesDone:Math.min(7,zoneSet.size),
+      zoneMask:imp.mask,
+      waterSavedL:imp.waterL,
+      carbonSavedKg:imp.carbonKg,
+      zoneIndex:-1,
       visits:Number(d.visits)||1,
       firstSeen:firstMs,
       lastSeen:lastMs,
@@ -497,12 +751,16 @@ function buildCommunitySnapshot(){
     const school=v.school||PARTNER_SCHOOLS[7].name;
     const username=String(v.username||'Guest').trim();
     const sig=username.toLowerCase()+'|'+school;
+    const imp=computeImpactFromMaskOrCount(v.zoneMask,v.zonesDone);
     if(fbNameSet.has(sig)){
       for(const item of byKey.values()){
         if(item.username.toLowerCase()+'|'+item.school===sig){
           item.lastSeen=Math.max(item.lastSeen||0,v.lastSeen||0);
           if(v.lastSeen&&now-v.lastSeen<=ONLINE_WINDOW)item.online=true;
           item.visits=Math.max(item.visits||1,v.visits||1);
+          if(Number.isInteger(v.lastZone)&&v.lastZone>=0&&v.lastZone<=6)item.zoneIndex=v.lastZone;
+          const merged=computeImpactFromMaskOrCount((item.zoneMask||0)|imp.mask,Math.max(item.zonesDone||0,v.zonesDone||0));
+          item.zoneMask=merged.mask;item.waterSavedL=merged.waterL;item.carbonSavedKg=merged.carbonKg;
         }
       }
       continue;
@@ -518,6 +776,10 @@ function buildCommunitySnapshot(){
       school,
       score:Number(v.score)||0,
       zonesDone:Math.min(7,Number(v.zonesDone)||0),
+      zoneMask:imp.mask,
+      waterSavedL:imp.waterL,
+      carbonSavedKg:imp.carbonKg,
+      zoneIndex:Number.isInteger(v.lastZone)?v.lastZone:-1,
       visits:Number(v.visits)||1,
       firstSeen:v.firstSeen||v.lastSeen||now,
       lastSeen:v.lastSeen||now,
@@ -531,6 +793,7 @@ function buildCommunitySnapshot(){
     const school=o.school||PARTNER_SCHOOLS[7].name;
     const username=String(o.username||'Guest').trim();
     const sig=username.toLowerCase()+'|'+school;
+    const imp=computeImpactFromMaskOrCount(o.zoneMask,o.zonesDone);
     onlineMap.set(sig,{
       username,
       firstNameInitial:String(o.firstNameInitial||username).trim(),
@@ -539,6 +802,10 @@ function buildCommunitySnapshot(){
       school,
       score:Number(o.score)||0,
       zonesDone:Math.min(7,Number(o.zonesDone)||0),
+      zoneMask:imp.mask,
+      waterSavedL:imp.waterL,
+      carbonSavedKg:imp.carbonKg,
+      zoneIndex:Number.isInteger(o.zoneIndex)?o.zoneIndex:-1,
       lastSeen:o.lastSeen||now,
       guest:Boolean(o.guest)
     });
@@ -554,14 +821,33 @@ function buildCommunitySnapshot(){
   const visitors=Array.from(byKey.values()).sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
   const explorersRank=Array.from(byKey.values()).sort((a,b)=>(b.score||0)-(a.score||0)||(b.zonesDone||0)-(a.zonesDone||0)||(b.visits||1)-(a.visits||1));
 
+  // Per-zone live explorer count (prefer live server counts, merged with any Firestore-only online users)
+  const zoneCounts=Array.isArray(serverStats?.zoneCounts)&&serverStats.zoneCounts.length===7
+    ?serverStats.zoneCounts.map(n=>Math.max(0,Number(n)||0))
+    :[0,0,0,0,0,0,0];
+  if(!serverStats?.zoneCounts){
+    for(const u of online){
+      if(Number.isInteger(u.zoneIndex)&&u.zoneIndex>=0&&u.zoneIndex<=6)zoneCounts[u.zoneIndex]+=1;
+    }
+  }
+
+  // Own local transformed water & carbon impact
+  const localImp=computeImpactFromMaskOrCount(getLocalZoneMask(),computeProgress(state,language).completedZones);
+
   const schoolMap=new Map();
+  let sumWaterL=0;
+  let sumCarbonKg=0;
   for(const item of visitors){
     const s=item.school||PARTNER_SCHOOLS[7].name;
-    const cur=schoolMap.get(s)||{school:s,country:item.country||getSchool(s).country||'INT',totalScore:0,explorers:0,zonesDone:0,visits:0};
+    const cur=schoolMap.get(s)||{school:s,country:item.country||getSchool(s).country||'INT',totalScore:0,explorers:0,zonesDone:0,visits:0,waterSavedL:0,carbonSavedKg:0};
     cur.totalScore+=item.score||0;
     cur.explorers+=1;
     cur.zonesDone+=item.zonesDone||0;
     cur.visits+=item.visits||1;
+    cur.waterSavedL+=item.waterSavedL||0;
+    cur.carbonSavedKg=Number((cur.carbonSavedKg+(item.carbonSavedKg||0)).toFixed(2));
+    sumWaterL+=item.waterSavedL||0;
+    sumCarbonKg+=item.carbonSavedKg||0;
     schoolMap.set(s,cur);
   }
   const schoolRank=Array.from(schoolMap.values()).sort((a,b)=>b.totalScore-a.totalScore||b.explorers-a.explorers);
@@ -571,15 +857,37 @@ function buildCommunitySnapshot(){
   const fbToday=visitors.filter(v=>(v.lastSeen||0)>=todayStart.getTime()).length;
   const todayVisits=Math.max(Number(serverStats?.todayVisits)||0,fbToday);
 
+  const srvFp=serverStats?.liveFootprint;
+  const totalWaterL=Math.max(Number(srvFp?.waterSavedL)||0,sumWaterL,localImp.waterL);
+  const totalCarbonKg=Number(Math.max(Number(srvFp?.carbonSavedKg)||0,sumCarbonKg,localImp.carbonKg).toFixed(2));
+  const activeCountForRate=Math.max(1,online.length);
+  const rateWaterLPerMin=Number(srvFp?.activeRateWaterLPerMin??Number((activeCountForRate*4.6+zoneCounts[5]*2.4+zoneCounts[4]*1.9+zoneCounts[0]*1.5).toFixed(1)));
+  const rateCarbonKgPerHr=Number(srvFp?.activeRateCarbonKgPerHr??Number((activeCountForRate*0.14+zoneCounts[6]*0.18+zoneCounts[3]*0.15+zoneCounts[5]*0.08).toFixed(2)));
+  const treeDaysEq=Number((totalCarbonKg/0.06).toFixed(1)); // ~60 g CO2 absorbed per mature tree-day (~22 kg/yr)
+  const goalWaterDenom=Math.max(GOAL_WATER_PER_EXPLORER,GOAL_WATER_PER_EXPLORER*Math.max(1,visitors.length));
+  const goalCarbonDenom=Math.max(GOAL_CARBON_PER_EXPLORER,GOAL_CARBON_PER_EXPLORER*Math.max(1,visitors.length));
+
   return {
     online,
     onlineCount:online.length,
+    zoneCounts,
     visitors,
     explorersRank,
     schoolRank,
     totalVisits,
     todayVisits,
-    explorersCount:visitors.length
+    explorersCount:visitors.length,
+    liveFootprint:{
+      waterSavedL:totalWaterL,
+      carbonSavedKg:totalCarbonKg,
+      localWaterL:localImp.waterL,
+      localCarbonKg:localImp.carbonKg,
+      rateWaterLPerMin,
+      rateCarbonKgPerHr,
+      treeDaysEq,
+      waterPct:Math.min(100,Math.round((totalWaterL/goalWaterDenom)*100)),
+      carbonPct:Math.min(100,Math.round((totalCarbonKg/goalCarbonDenom)*100))
+    }
   };
 }
 
@@ -599,6 +907,8 @@ function updateOnlinePills(){
   if(rb)rb.textContent='🏆 '+LIVE_LABELS.rankBtn;
   const scb=$('sidebar-community-button');
   if(scb)scb.textContent='🏆 '+LIVE_LABELS.rankBtn+' & '+LIVE_LABELS.colVisits;
+  renderEntryLiveMap();
+  renderWorldLiveTelemetry(false);
 }
 
 async function fetchLiveStats(){
@@ -617,6 +927,7 @@ async function sendLiveHeartbeat(){
     const uname=(state.explorer.username||draftForm.username||'Guest').trim().slice(0,24)||'Guest';
     const fni=(state.explorer.firstNameInitial||draftForm.firstNameInitial||state.explorer.nickname||uname).trim().slice(0,30)||uname;
     const schoolObj=getSchool(state.explorer.school||draftForm.school||PARTNER_SCHOOLS[0].name);
+    const currentZone=viewer?(Number.isInteger(playerPose.nearestIndex)?playerPose.nearestIndex:activeStepIndex):-1;
     const res=await fetch('./api/live/heartbeat',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
@@ -629,6 +940,8 @@ async function sendLiveHeartbeat(){
         school:schoolObj.name,
         score:p.score,
         zonesDone:p.completedZones,
+        zoneIndex:currentZone,
+        zoneMask:getLocalZoneMask(),
         guest:!fbUser
       })
     });
@@ -738,6 +1051,8 @@ fetch('./data/stem-gallery.json').then(r=>r.ok?r.json():null).then(d=>{stemCatal
 fetch('./assets/regen-metadata.json').then(r=>r.ok?r.json():null).then(m=>{
   if(Array.isArray(m?.topicHotspots)&&m.topicHotspots.length){
     metadataZones=m.topicHotspots.map((h,i)=>({index:i,id:h.id,hotspot:h.hotspot,viewPosition:h.viewPosition}));
+    renderEntryLiveMap();
+    renderWorldLiveTelemetry(false);
   }
 }).catch(()=>null);
 
@@ -819,26 +1134,86 @@ function activateSelectedSubtitleTrack(vid){
   vid.addEventListener('pause',()=>{if(!ambientUserMuted&&!guide)tryAutoPlayAmbient()});
 }
 
+function cueTextForTime(sec,langCode){
+  const list=TUTORIAL_CUES[langCode]||TUTORIAL_CUES.en;
+  for(const [start,end,txt] of list){
+    if(sec>=start&&sec<end)return txt;
+  }
+  return list[0][2];
+}
+
 function mountEntryTutorial(){
   const box=$('entry-tutorial-box');
   if(!box)return;
+  tutorialCaptionLang=language;
   const tutSubText={
-    en:'English narration · Subtitles: English (switch language flags to change)',
-    tr:'İngilizce anlatım · Altyazı: Türkçe (seçili dile göre değişir)',
-    ro:'Narațiune în engleză · Subtitrare: Română (în funcție de limba aleasă)',
-    uk:'Озвучення англійською · Субтитри: Українська (залежить від вибраної мови)'
-  }[language]||'English narration · Localized subtitles';
+    en:'English voice · Live subtitles in EN / TR / RO / UK (auto-plays on entry only)',
+    tr:'İngilizce anlatım · EN / TR / RO / UK canlı altyazı (yalnız girişte otomatik oynar)',
+    ro:'Narațiune engleză · Subtitrări live EN / TR / RO / UK (rulează doar la intrare)',
+    uk:'Англійське озвучення · Живі субтитри EN / TR / RO / UK (лише на вході)'
+  }[language]||'English voice · EN / TR / RO / UK subtitles';
+  const langChips=['en','tr','ro','uk'].map(code=>
+    '<button type="button" data-tut-lang="'+code+'" class="'+(tutorialCaptionLang===code?'active':'')+'">'+code.toUpperCase()+'</button>'
+  ).join('');
   box.innerHTML=
     '<div class="rg-tut-head">'+
       '<div><strong>🎬 '+esc(LIVE_LABELS.tutTitle)+'</strong><small>'+esc(tutSubText)+'</small></div>'+
-      '<button type="button" id="tut-expand-btn">⛶ '+esc(LIVE_LABELS.tutExpand)+'</button>'+
+      '<div class="rg-tut-tools">'+
+        '<button type="button" id="tut-mute-btn">'+esc(PROJECT_GUIDE_LABELS.soundOn)+'</button>'+
+        '<button type="button" id="tut-expand-btn">⛶ '+esc(LIVE_LABELS.tutExpand)+'</button>'+
+      '</div>'+
     '</div>'+
-    '<video id="entry-tutorial-video" controls playsinline preload="metadata" crossorigin="anonymous" poster="./assets/regen-tutorial-poster.jpg">'+
+    '<video id="entry-tutorial-video" autoplay muted loop controls playsinline preload="auto" crossorigin="anonymous" poster="./assets/regen-tutorial-poster.jpg">'+
       '<source src="./assets/regen-tutorial.mp4?v=8.0" type="video/mp4">'+
       buildVideoTracksHtml()+
-    '</video>';
+    '</video>'+
+    '<div class="rg-tut-caption-bar">'+
+      '<p id="entry-tut-caption-text" class="rg-tut-caption-text">'+esc(cueTextForTime(0,tutorialCaptionLang))+'</p>'+
+      '<div class="rg-tut-lang-pills">'+langChips+'<span class="rg-tut-auto-tag">● '+esc(PROJECT_GUIDE_LABELS.autoTag)+'</span></div>'+
+    '</div>';
   const vid=$('entry-tutorial-video');
-  activateSelectedSubtitleTrack(vid);
+  const capEl=$('entry-tut-caption-text');
+  const muteBtn=$('tut-mute-btn');
+  const applyTrackLang=()=>{
+    if(!vid)return;
+    const tracks=vid.textTracks;
+    for(let i=0;i<tracks.length;i++){
+      tracks[i].mode=(tracks[i].language===tutorialCaptionLang)?'hidden':'disabled';
+    }
+    if(capEl)capEl.textContent=cueTextForTime(vid.currentTime||0,tutorialCaptionLang);
+  };
+  applyTrackLang();
+  vid?.addEventListener('loadedmetadata',applyTrackLang,{once:true});
+  vid?.addEventListener('play',()=>{
+    if(!vid.muted)document.getElementById('ambient')?.pause();
+    applyTrackLang();
+  });
+  vid?.addEventListener('timeupdate',()=>{
+    if(capEl)capEl.textContent=cueTextForTime(vid.currentTime||0,tutorialCaptionLang);
+  });
+  // Trigger muted autoplay immediately (allowed by all browsers on entry only)
+  if(vid){
+    vid.muted=true;
+    const pr=vid.play();
+    if(pr&&typeof pr.catch==='function')pr.catch(()=>undefined);
+  }
+  box.querySelectorAll('[data-tut-lang]').forEach(btn=>{
+    btn.onclick=()=>{
+      tutorialCaptionLang=btn.dataset.tutLang||'en';
+      box.querySelectorAll('[data-tut-lang]').forEach(b=>b.classList.toggle('active',b===btn));
+      applyTrackLang();
+    };
+  });
+  if(muteBtn&&vid){
+    muteBtn.onclick=()=>{
+      vid.muted=!vid.muted;
+      if(!vid.muted){
+        document.getElementById('ambient')?.pause();
+        vid.play().catch(()=>undefined);
+      }
+      muteBtn.textContent=vid.muted?PROJECT_GUIDE_LABELS.soundOn:PROJECT_GUIDE_LABELS.soundOff;
+    };
+  }
   $('tut-expand-btn').onclick=()=>{
     vid?.pause();
     showWide(LIVE_LABELS.tutTitle,
@@ -852,6 +1227,223 @@ function mountEntryTutorial(){
   };
 }
 mountEntryTutorial();
+
+// Project website & beginner 3-step guide on entry screen
+function renderEntryProjectGuide(){
+  const box=$('entry-project-guide');
+  if(!box)return;
+  box.innerHTML=
+    '<div class="rg-pg-head">🧭 '+esc(PROJECT_GUIDE_LABELS.title)+'</div>'+
+    '<div class="rg-pg-steps">'+
+      '<span>'+esc(PROJECT_GUIDE_LABELS.s1)+'</span>'+
+      '<span>'+esc(PROJECT_GUIDE_LABELS.s2)+'</span>'+
+      '<span>'+esc(PROJECT_GUIDE_LABELS.s3)+'</span>'+
+    '</div>'+
+    '<div class="rg-pg-links">'+
+      '<a class="rg-pg-link" href="'+esc(PROJECT_SITE_URL)+'" target="_blank" rel="noopener noreferrer">'+esc(PROJECT_GUIDE_LABELS.portal)+'</a>'+
+      '<a class="rg-pg-link secondary" href="'+esc(PROJECT_PADLET_URL)+'" target="_blank" rel="noopener noreferrer">'+esc(PROJECT_GUIDE_LABELS.padlet)+'</a>'+
+      '<a class="rg-pg-link secondary" href="'+esc(PROJECT_RESOURCES_URL)+'" target="_blank" rel="noopener noreferrer">'+esc(PROJECT_GUIDE_LABELS.docs)+'</a>'+
+    '</div>';
+}
+renderEntryProjectGuide();
+
+function shortSchoolName(school){
+  const s=String(school||'').trim();
+  if(!s)return 'Partner School';
+  if(s.includes('Kayaşehir'))return 'TOKİ Kayaşehir MTAL';
+  if(s.includes('Silivri'))return 'Silivri Y.S. MTAL';
+  if(s.includes('Canik'))return 'Samsun Canik BAL';
+  if(s.includes('Aurel Vlaicu'))return 'LTAV Breaza';
+  if(s.includes('Ripky'))return 'Ripky Lyceum';
+  if(s.includes('Romania'))return 'RO Partner';
+  if(s.includes('Türkiye'))return 'TR Partner';
+  return 'Guest';
+}
+
+// Shared SVG City Map renderer (used on Entry Live Map, In-World Mini Map, and Full Map dialog)
+function buildCityMapSvg({compact=false,snap,p,cls}={}){
+  const sx=x=>((x+38)/76)*480+20;
+  const sy=z=>((32-z)/67)*380+20;
+  const routePts=metadataZones.map(z=>sx(z.hotspot[0]).toFixed(1)+','+sy(z.hotspot[2]).toFixed(1)).join(' ');
+  const zoneCounts=snap?.zoneCounts||[0,0,0,0,0,0,0];
+  const parkBg=
+    '<rect x="0" y="0" width="520" height="420" fill="#cfe4d5" rx="10"/>'+
+    '<rect x="18" y="18" width="484" height="384" fill="#dcebdd" rx="10" stroke="#b6ceb9" stroke-width="1.5"/>'+
+    '<circle cx="110" cy="110" r="56" fill="#c3dec7" opacity="0.7"/>'+
+    '<circle cx="408" cy="306" r="64" fill="#c3dec7" opacity="0.7"/>'+
+    '<rect x="'+sx(-3.5)+'" y="'+sy(30)+'" width="'+(sx(3.5)-sx(-3.5))+'" height="'+(sy(-34)-sy(30))+'" fill="#7fc1d8" rx="7"/>'+
+    '<rect x="'+sx(-35)+'" y="'+sy(3.5)+'" width="'+(sx(35)-sx(-35))+'" height="'+(sy(-3.5)-sy(3.5))+'" fill="#7fc1d8" rx="7"/>'+
+    '<rect x="'+sx(-35)+'" y="'+sy(1.4)+'" width="'+(sx(35)-sx(-35))+'" height="'+(sy(-1.4)-sy(1.4))+'" fill="#a6dae9" opacity="0.55"/>';
+
+  const pinsSvg=metadataZones.map((z,i)=>{
+    const cx=sx(z.hotspot[0]),cy=sy(z.hotspot[2]);
+    const done=p?.completedSet?.has(i);
+    const isFocus=cls?.activeZoneIndex===i;
+    const isStep=activeStepIndex===i;
+    const liveN=Number(zoneCounts[i])||0;
+    const r=compact?20:18;
+    const fill=done?'#228a5f':isFocus?'#a16b08':isStep?'#18665b':'#0f332c';
+    const pulseRing=(liveN>0||isFocus)
+      ?'<circle class="rg-map-pulse" cx="'+cx+'" cy="'+cy+'" r="'+(r+4)+'" fill="none" stroke="'+(liveN>0?'#22e58c':'#f2c967')+'" stroke-width="'+(compact?4:3)+'"/>'
+      :'';
+    const liveBadge=liveN>0
+      ?'<g transform="translate('+(cx+r-2)+','+(cy-r+2)+')">'+
+          '<circle cx="0" cy="0" r="'+(compact?11.5:10)+'" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>'+
+          '<text x="0" y="'+(compact?4:3.5)+'" text-anchor="middle" fill="#ffffff" font-size="'+(compact?11:9.5)+'" font-weight="900" font-family="system-ui,sans-serif">'+liveN+'</text>'+
+       '</g>'
+      :'';
+    const labelBox=compact
+      ?'<rect x="'+(cx-42)+'" y="'+(cy+22)+'" width="84" height="16" rx="5" fill="rgba(10,34,31,0.88)"/>'+
+       '<text x="'+cx+'" y="'+(cy+33.5)+'" text-anchor="middle" fill="#f7f4e9" font-size="9.2" font-weight="700" font-family="system-ui,sans-serif">'+esc((topics[i]?.title||'').slice(0,13))+'</text>'
+      :'<rect x="'+(cx-69)+'" y="'+(cy+21)+'" width="138" height="19" rx="6" fill="rgba(12,38,35,0.9)"/>'+
+       '<text x="'+cx+'" y="'+(cy+34)+'" text-anchor="middle" fill="#f7f4e9" font-size="9.2" font-weight="700" font-family="system-ui,sans-serif">'+esc((topics[i]?.title||'').slice(0,24))+'</text>';
+    return '<g class="rg-map-pin" data-map-pin="'+i+'" tabindex="0" role="button" aria-label="'+esc((topics[i]?.title||'')+(liveN>0?' ('+liveN+' live)':''))+'">'+
+      pulseRing+
+      '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+fill+'" stroke="'+(isFocus?'#fff2b2':'#e5c67e')+'" stroke-width="'+(compact?3.5:3)+'"/>'+
+      '<text x="'+cx+'" y="'+(cy+(compact?5.5:5))+'" text-anchor="middle" fill="#ffffff" font-size="'+(compact?14:13)+'" font-weight="800" font-family="system-ui,sans-serif">'+(done?'✓':String(i+1).padStart(2,'0'))+'</text>'+
+      liveBadge+
+      labelBox+
+      '</g>';
+  }).join('');
+
+  const px=sx(playerPose.x),py=sy(playerPose.z);
+  const playerSvg='<g>'+
+    '<circle class="rg-map-pulse" cx="'+px+'" cy="'+py+'" r="11" fill="none" stroke="#ff7043" stroke-width="2.8"/>'+
+    '<circle cx="'+px+'" cy="'+py+'" r="'+(compact?9:10)+'" fill="#ff7043" stroke="#ffffff" stroke-width="2.5"/>'+
+    '<text x="'+px+'" y="'+(py-(compact?13:14))+'" text-anchor="middle" fill="#8f2d0f" font-size="'+(compact?11:10)+'" font-weight="800">'+esc(ui.mapYou)+'</text>'+
+    '</g>';
+  return '<svg viewBox="0 0 520 420" role="img" aria-label="'+esc(LIVE_MAP_LABELS.cardTitle)+'">'+
+    parkBg+
+    '<polyline points="'+routePts+'" fill="none" stroke="#c89c3d" stroke-width="'+(compact?4.5:3.5)+'" stroke-dasharray="8 6" opacity="0.95"/>'+
+    pinsSvg+playerSvg+
+    '</svg>';
+}
+
+function renderLiveFeedHtml(snap,limit=4){
+  const list=(snap.online&&snap.online.length?snap.online:snap.visitors||[]).slice(0,limit);
+  if(!list.length){
+    return '<p class="rg-live-empty">'+esc(LIVE_MAP_LABELS.feedEmpty)+'</p>';
+  }
+  return list.map(u=>{
+    const cn=getCountry(u.country);
+    const name=u.username||u.firstNameInitial||'Guest';
+    const liveDot=snap.online?.includes(u)?'<span class="rg-online-dot" aria-hidden="true"></span>':'';
+    return '<div class="rg-live-item">'+
+      '<div class="rg-live-item-left">'+liveDot+'<span>'+cn.flag+' <strong>@'+esc(name)+'</strong> · '+esc(shortSchoolName(u.school))+'</span></div>'+
+      '<span class="rg-live-zone-tag">'+esc(zoneTagFor(u.zoneIndex))+'</span>'+
+    '</div>';
+  }).join('');
+}
+
+function renderEntryLiveMap(){
+  const box=$('entry-map-box');
+  if(!box)return;
+  const welcome=$('welcome');
+  if(welcome&&welcome.hidden)return;
+  const snap=buildCommunitySnapshot();
+  const p=computeProgress(state,language);
+  const cls=getActiveClassSettings();
+  const fp=snap.liveFootprint;
+  const activeCount=Math.max(1,snap.onlineCount||0);
+  const busyZoneIdx=snap.zoneCounts.reduce((best,n,i)=>n>snap.zoneCounts[best]?i:best,0);
+  const busyLabel=snap.zoneCounts[busyZoneIdx]>0
+    ?LIVE_MAP_LABELS.zoneShort+' '+String(busyZoneIdx+1).padStart(2,'0')+' ('+snap.zoneCounts[busyZoneIdx]+')'
+    :'01–07';
+
+  box.innerHTML=
+    '<div class="rg-entry-map-head">'+
+      '<span class="rg-entry-map-title"><span class="rg-online-dot" aria-hidden="true"></span>'+esc(LIVE_MAP_LABELS.cardTitle)+' <span class="rg-live-badge">'+esc(LIVE_MAP_LABELS.liveBadge)+'</span></span>'+
+      '<button type="button" id="entry-open-full-map" class="rg-entry-map-open">⛶ '+esc(LIVE_MAP_LABELS.fullMap)+'</button>'+
+    '</div>'+
+    '<div class="rg-entry-map-svg-wrap">'+buildCityMapSvg({compact:true,snap,p,cls})+'</div>'+
+    '<div class="rg-live-strip">'+
+      '<div class="rg-live-kpi"><strong>'+activeCount+'</strong><span>'+esc(LIVE_LABELS.kpiOnline)+'</span></div>'+
+      '<div class="rg-live-kpi"><strong>'+esc(busyLabel)+'</strong><span>'+esc(LIVE_MAP_LABELS.kpiZoneActive)+'</span></div>'+
+      '<div class="rg-live-kpi"><strong>'+snap.todayVisits+'</strong><span>'+esc(LIVE_LABELS.kpiToday)+'</span></div>'+
+      '<div class="rg-live-kpi"><strong>'+p.completedZones+'/7</strong><span>'+esc(LIVE_MAP_LABELS.kpiProgress)+'</span></div>'+
+    '</div>'+
+    '<div class="rg-footprint-mini-grid">'+
+      '<div class="rg-fp-card water">'+
+        '<div class="rg-fp-top"><span>💧 '+esc(LIVE_MAP_LABELS.waterFpTitle)+'</span><span>+'+fmtNum(fp.rateWaterLPerMin,1)+' L/m</span></div>'+
+        '<strong>'+fmtNum(fp.waterSavedL)+' '+esc(LIVE_MAP_LABELS.waterUnit)+'</strong>'+
+        '<span class="rg-fp-sub">'+esc(LIVE_MAP_LABELS.youShare)+': '+fmtNum(fp.localWaterL)+' L · '+fp.waterPct+'%</span>'+
+        '<div class="rg-fp-bar"><i style="width:'+fp.waterPct+'%"></i></div>'+
+      '</div>'+
+      '<div class="rg-fp-card carbon">'+
+        '<div class="rg-fp-top"><span>🌱 '+esc(LIVE_MAP_LABELS.carbonFpTitle)+'</span><span>+'+fmtNum(fp.rateCarbonKgPerHr,2)+' kg/h</span></div>'+
+        '<strong>'+fmtNum(fp.carbonSavedKg,2)+' '+esc(LIVE_MAP_LABELS.carbonUnit)+'</strong>'+
+        '<span class="rg-fp-sub">'+esc(LIVE_MAP_LABELS.youShare)+': '+fmtNum(fp.localCarbonKg,2)+' kg · '+fmtNum(fp.treeDaysEq,1)+' '+esc(LIVE_MAP_LABELS.treeEq)+'</span>'+
+        '<div class="rg-fp-bar"><i style="width:'+fp.carbonPct+'%"></i></div>'+
+      '</div>'+
+    '</div>'+
+    '<div class="rg-live-feed">'+renderLiveFeedHtml(snap,3)+'</div>'+
+    '<p class="rg-model-note">ℹ '+esc(LIVE_MAP_LABELS.tapPinHint)+' '+esc(LIVE_MAP_LABELS.modelNote)+'</p>';
+
+  $('entry-open-full-map').onclick=()=>openMap();
+  box.querySelectorAll('[data-map-pin]').forEach(el=>{
+    el.onclick=()=>{
+      const idx=Number(el.dataset.mapPin);
+      sendLiveHeartbeat();
+      goStep(idx,false);
+    };
+  });
+}
+
+function renderWorldLiveTelemetry(allowFlash=true){
+  const el=$('world-live-telemetry');
+  if(!el||el.hidden)return;
+  const snap=buildCommunitySnapshot();
+  const p=computeProgress(state,language);
+  const cls=getActiveClassSettings();
+  const fp=snap.liveFootprint;
+  const activeCount=Math.max(1,snap.onlineCount||0);
+
+  if(allowFlash&&(fp.localWaterL>lastKnownLocalWaterL||fp.localCarbonKg>lastKnownLocalCarbonKg)){
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+  lastKnownLocalWaterL=fp.localWaterL;
+  lastKnownLocalCarbonKg=fp.localCarbonKg;
+
+  el.classList.toggle('collapsed',worldTelemetryCollapsed);
+  if(worldTelemetryCollapsed){
+    el.innerHTML=
+      '<div class="rg-wt-compact-row">'+
+        '<span class="rg-online-dot" aria-hidden="true"></span><span>'+activeCount+'</span>'+
+        '<span>💧 '+fmtNum(fp.waterSavedL)+' L</span>'+
+        '<span>🌱 '+fmtNum(fp.carbonSavedKg,2)+' kg</span>'+
+        '<button type="button" class="rg-wt-btn" id="wt-toggle-btn">▾</button>'+
+      '</div>';
+    $('wt-toggle-btn').onclick=()=>{worldTelemetryCollapsed=false;renderWorldLiveTelemetry(false)};
+    return;
+  }
+
+  el.innerHTML=
+    '<div class="rg-wt-head">'+
+      '<span class="rg-wt-head-left"><span class="rg-online-dot" aria-hidden="true"></span>'+esc(LIVE_MAP_LABELS.worldHudTitle)+' · '+activeCount+'</span>'+
+      '<div class="rg-wt-actions">'+
+        '<button type="button" class="rg-wt-btn" id="wt-map-btn">🗺 '+esc(LIVE_MAP_LABELS.worldHudMap)+'</button>'+
+        '<button type="button" class="rg-wt-btn" id="wt-toggle-btn">▴</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="rg-wt-row">'+
+      '<div class="rg-wt-row-top"><span>💧 '+esc(LIVE_MAP_LABELS.waterShort)+'</span><strong>'+fmtNum(fp.waterSavedL)+' L</strong></div>'+
+      '<div class="rg-fp-bar"><i style="width:'+fp.waterPct+'%;background:linear-gradient(90deg,#5ec9f8,#a5ecff)"></i></div>'+
+      '<div class="rg-wt-row-sub"><span>'+esc(LIVE_MAP_LABELS.youShare)+': '+fmtNum(fp.localWaterL)+' L</span><span>+'+fmtNum(fp.rateWaterLPerMin,1)+' L/m</span></div>'+
+    '</div>'+
+    '<div class="rg-wt-row">'+
+      '<div class="rg-wt-row-top"><span>🌱 CO₂e</span><strong>'+fmtNum(fp.carbonSavedKg,2)+' kg</strong></div>'+
+      '<div class="rg-fp-bar"><i style="width:'+fp.carbonPct+'%;background:linear-gradient(90deg,#4fd992,#e5c67e)"></i></div>'+
+      '<div class="rg-wt-row-sub"><span>'+esc(LIVE_MAP_LABELS.youShare)+': '+fmtNum(fp.localCarbonKg,2)+' kg</span><span>+'+fmtNum(fp.rateCarbonKgPerHr,2)+' kg/h</span></div>'+
+    '</div>'+
+    '<div class="rg-wt-mini-map" id="wt-mini-map" title="'+esc(LIVE_MAP_LABELS.fullMap)+'">'+buildCityMapSvg({compact:true,snap,p,cls})+'</div>'+
+    '<div class="rg-model-note">ℹ '+esc(LIVE_MAP_LABELS.modelNote)+'</div>';
+
+  $('wt-toggle-btn').onclick=()=>{worldTelemetryCollapsed=true;renderWorldLiveTelemetry(false)};
+  $('wt-map-btn').onclick=()=>openMap();
+  $('wt-mini-map').onclick=()=>openMap();
+}
 
 // Localize always-visible 4-way+Turn console pad labels
 function localizeConsolePad(){
@@ -1177,6 +1769,8 @@ function updateProgressUI(){
   renderRouteStepper();
   updateAdminButton();
   updateWayfinder();
+  renderEntryLiveMap();
+  renderWorldLiveTelemetry(true);
 }
 
 async function goStep(idx,openMission=false){
@@ -1565,41 +2159,69 @@ function openTopic(i,keepActiveStep=false){
   $('back-map-btn').onclick=()=>openMap();
 }
 
-// Numbered SVG City Map
+// Numbered SVG City Map with Real-Time Monitoring & Converted Carbon/Water Footprint
 function openMap(){
   $('routes').classList.remove('open');
   const p=computeProgress(state,language);
   const cls=getActiveClassSettings();
-  const sx=x=>((x+38)/76)*480+20;
-  const sy=z=>((32-z)/67)*380+20;
-  const routePts=metadataZones.map(z=>sx(z.hotspot[0]).toFixed(1)+','+sy(z.hotspot[2]).toFixed(1)).join(' ');
-  const pinsSvg=metadataZones.map((z,i)=>{
-    const cx=sx(z.hotspot[0]),cy=sy(z.hotspot[2]);
-    const done=p.completedSet.has(i);
-    const isFocus=cls.activeZoneIndex===i;
-    return '<g class="rg-map-pin" data-map-pin="'+i+'" tabindex="0" role="button">'+
-      '<circle cx="'+cx+'" cy="'+cy+'" r="18" fill="'+(done?'#2a8f63':isFocus?'#a16b08':'#0f332c')+'" stroke="#e5c67e" stroke-width="3"/>'+
-      '<text x="'+cx+'" y="'+(cy+5)+'" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="system-ui,sans-serif">'+(done?'✓':String(i+1).padStart(2,'0'))+'</text>'+
-      '<rect x="'+(cx-69)+'" y="'+(cy+21)+'" width="138" height="19" rx="6" fill="rgba(12,38,35,0.9)"/>'+
-      '<text x="'+cx+'" y="'+(cy+34)+'" text-anchor="middle" fill="#f7f4e9" font-size="9.2" font-weight="700" font-family="system-ui,sans-serif">'+esc(topics[i].title.slice(0,24))+'</text>'+
-      '</g>';
-  }).join('');
-  const px=sx(playerPose.x),py=sy(playerPose.z);
-  const playerSvg='<g><circle cx="'+px+'" cy="'+py+'" r="10" fill="#ff7043" stroke="#ffffff" stroke-width="2.5"/><text x="'+px+'" y="'+(py-14)+'" text-anchor="middle" fill="#8f2d0f" font-size="10" font-weight="800">'+esc(ui.mapYou)+'</text></g>';
-  const canalSvg='<rect x="'+sx(-3.5)+'" y="'+sy(30)+'" width="'+(sx(3.5)-sx(-3.5))+'" height="'+(sy(-34)-sy(30))+'" fill="#9ed0e0" rx="6"/><rect x="'+sx(-35)+'" y="'+sy(3.5)+'" width="'+(sx(35)-sx(-35))+'" height="'+(sy(-3.5)-sy(3.5))+'" fill="#9ed0e0" rx="6"/>';
+  const snap=buildCommunitySnapshot();
+  const fp=snap.liveFootprint;
+  const activeCount=Math.max(1,snap.onlineCount||0);
+  const mapSvg=buildCityMapSvg({compact:false,snap,p,cls});
   const listHtml=topics.map((t,i)=>{
     const done=p.completedSet.has(i);
     const isFocus=cls.activeZoneIndex===i;
+    const liveN=Number(snap.zoneCounts[i])||0;
+    const zi=ZONE_IMPACT[i];
     return '<article class="rg-map-item'+(done?' done':'')+'">'+
-      '<div class="rg-map-item-head"><span class="rg-map-badge">'+(done?'✓':String(i+1).padStart(2,'0'))+'</span><span>'+esc(t.title)+'</span>'+(isFocus?'<span class="rg-focus-badge">★ '+esc(ui.classFocusBadge)+'</span>':'')+'</div>'+
+      '<div class="rg-map-item-head"><span class="rg-map-badge">'+(done?'✓':String(i+1).padStart(2,'0'))+'</span><span>'+esc(t.title)+'</span>'+
+      (liveN>0?'<span class="rg-status-on">● '+liveN+'</span>':'')+
+      (isFocus?'<span class="rg-focus-badge">★ '+esc(ui.classFocusBadge)+'</span>':'')+
+      '</div>'+
+      '<small class="meta">💧 +'+zi.waterL+' L · 🌱 +'+zi.carbonKg.toFixed(2)+' kg CO₂e</small>'+
       '<div class="actions"><button type="button" data-map-go="'+i+'" class="primary">'+esc(ui.mapGo3D)+'</button><button type="button" data-map-task="'+i+'">'+esc(ui.mapOpenTask)+'</button></div></article>';
   }).join('');
-  showWide(ui.mapTitle,
+
+  const kpiHtml=
+    '<div class="rg-kpi-grid" style="margin:6px 0 12px">'+
+      '<div class="rg-kpi-card"><strong>'+activeCount+'</strong><span>'+esc(LIVE_LABELS.kpiOnline)+'</span></div>'+
+      '<div class="rg-kpi-card"><strong>'+snap.todayVisits+'</strong><span>'+esc(LIVE_LABELS.kpiToday)+'</span></div>'+
+      '<div class="rg-kpi-card" style="background:#e6f5fb;border-color:#98d3ec"><strong>'+fmtNum(fp.waterSavedL)+' L</strong><span>💧 '+esc(LIVE_MAP_LABELS.waterFpTitle)+'</span></div>'+
+      '<div class="rg-kpi-card" style="background:#e6f6ec;border-color:#8fd9ad"><strong>'+fmtNum(fp.carbonSavedKg,2)+' kg</strong><span>🌱 '+esc(LIVE_MAP_LABELS.carbonFpTitle)+'</span></div>'+
+    '</div>';
+
+  const maxW=Math.max(...ZONE_IMPACT.map(z=>z.waterL));
+  const maxC=Math.max(...ZONE_IMPACT.map(z=>z.carbonKg));
+  const barsHtml=topics.map((t,i)=>{
+    const zi=ZONE_IMPACT[i];
+    const done=p.completedSet.has(i);
+    return '<div class="rg-map-fp-bar-row">'+
+      '<strong style="color:'+(done?'#1b7a50':'#0f332c')+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(done?'✓ ':'')+String(i+1).padStart(2,'0')+' '+esc(t.title.slice(0,18))+'</strong>'+
+      '<div class="rg-dual-bar"><i class="w" style="width:'+Math.round((zi.waterL/maxW)*100)+'%"></i><i class="c" style="width:'+Math.round((zi.carbonKg/maxC)*100)+'%"></i></div>'+
+      '<span style="text-align:right;font-variant-numeric:tabular-nums">'+zi.waterL+' L · '+zi.carbonKg.toFixed(2)+' kg</span>'+
+    '</div>';
+  }).join('');
+
+  showWide(ui.mapTitle+' · '+LIVE_MAP_LABELS.liveBadge,
     '<p class="meta">'+esc(ui.mapSubtitle)+'</p>'+
-    '<div class="rg-map-layout"><div class="rg-map-canvas"><svg viewBox="0 0 520 420" role="img"><rect x="0" y="0" width="520" height="420" fill="#d9e8dd" rx="10"/>'+canalSvg+'<polyline points="'+routePts+'" fill="none" stroke="#c89c3d" stroke-width="3.5" stroke-dasharray="7 6" opacity="0.9"/>'+pinsSvg+playerSvg+'</svg><p class="meta" style="margin:8px 4px 0">● '+esc(ui.mapLegendDone)+' ('+p.completedZones+'/7) · ● '+esc(ui.mapLegendTodo)+' ('+(7-p.completedZones)+') · <span style="color:#c4451f">●</span> '+esc(ui.mapYou)+'</p></div><div class="rg-map-list">'+listHtml+'</div></div>'
+    kpiHtml+
+    '<div class="rg-map-layout">'+
+      '<div>'+
+        '<div class="rg-map-canvas">'+mapSvg+
+          '<p class="meta" style="margin:8px 4px 0">● '+esc(ui.mapLegendDone)+' ('+p.completedZones+'/7) · ● '+esc(ui.mapLegendTodo)+' ('+(7-p.completedZones)+') · <span style="color:#16a34a">● N</span> '+esc(LIVE_LABELS.kpiOnline)+' · <span style="color:#c4451f">●</span> '+esc(ui.mapYou)+'</p>'+
+        '</div>'+
+        '<div class="rg-map-live-feed"><h4>🟢 '+esc(LIVE_MAP_LABELS.feedTitle)+'</h4><div class="rg-live-feed">'+renderLiveFeedHtml(snap,6)+'</div></div>'+
+        '<div class="rg-map-fp-panel">'+
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="font-size:12.5px;color:#0f332c">📊 '+esc(LIVE_MAP_LABELS.zoneBreakdownTitle)+'</strong><small class="meta">'+esc(LIVE_MAP_LABELS.youShare)+': '+fmtNum(fp.localWaterL)+' L · '+fmtNum(fp.localCarbonKg,2)+' kg CO₂e</small></div>'+
+          '<div class="rg-map-fp-bars">'+barsHtml+'</div>'+
+          '<p class="meta" style="margin:0;font-size:10px">ℹ '+esc(LIVE_MAP_LABELS.modelNote)+'</p>'+
+        '</div>'+
+      '</div>'+
+      '<div class="rg-map-list">'+listHtml+'</div>'+
+    '</div>'
   );
   $('wide-dialog-body').querySelectorAll('[data-map-pin],[data-map-task]').forEach(el=>el.onclick=()=>{const idx=Number(el.dataset.mapPin??el.dataset.mapTask);closeWide();openTopic(idx)});
-  $('wide-dialog-body').querySelectorAll('[data-map-go]').forEach(el=>el.onclick=async()=>{const idx=Number(el.dataset.mapGo);closeWide();(await load())?.goto(idx)});
+  $('wide-dialog-body').querySelectorAll('[data-map-go]').forEach(el=>el.onclick=async()=>{const idx=Number(el.dataset.mapGo);closeWide();await goStep(idx,false)});
 }
 
 // Live Updated Padlet Hub (5 verified boards + live Firestore Coordinator-added boards + Refresh)
@@ -1678,13 +2300,15 @@ function openCommunityModal(tab='ranking'){
   const snap=buildCommunitySnapshot();
   const medalFor=idx=>idx===0?'🥇':idx===1?'🥈':idx===2?'🥉':String(idx+1);
 
+  const fp=snap.liveFootprint;
   const kpiHtml=
     '<div class="rg-kpi-grid">'+
       '<div class="rg-kpi-card"><strong>'+snap.onlineCount+'</strong><span>'+esc(LIVE_LABELS.kpiOnline)+'</span></div>'+
       '<div class="rg-kpi-card"><strong>'+snap.explorersCount+'</strong><span>'+esc(LIVE_LABELS.kpiExplorers)+'</span></div>'+
-      '<div class="rg-kpi-card"><strong>'+snap.todayVisits+'</strong><span>'+esc(LIVE_LABELS.kpiToday)+'</span></div>'+
-      '<div class="rg-kpi-card"><strong>'+snap.totalVisits+'</strong><span>'+esc(LIVE_LABELS.kpiTotalVisits)+'</span></div>'+
-    '</div>';
+      '<div class="rg-kpi-card" style="background:#e6f5fb;border-color:#98d3ec"><strong>'+fmtNum(fp.waterSavedL)+' L</strong><span>💧 '+esc(LIVE_MAP_LABELS.waterFpTitle)+'</span></div>'+
+      '<div class="rg-kpi-card" style="background:#e6f6ec;border-color:#8fd9ad"><strong>'+fmtNum(fp.carbonSavedKg,2)+' kg</strong><span>🌱 '+esc(LIVE_MAP_LABELS.carbonFpTitle)+'</span></div>'+
+    '</div>'+
+    '<p class="meta" style="margin:0 0 8px;font-size:10.5px">ℹ '+esc(LIVE_LABELS.kpiToday)+': <strong>'+snap.todayVisits+'</strong> · '+esc(LIVE_LABELS.kpiTotalVisits)+': <strong>'+snap.totalVisits+'</strong> · '+esc(LIVE_MAP_LABELS.modelNote)+'</p>';
 
   const tabsHtml=
     '<div class="actions" style="justify-content:space-between;align-items:center;margin:0 0 8px">'+
@@ -1708,7 +2332,7 @@ function openCommunityModal(tab='ranking'){
           '<td>'+renderAvatarSvg(u.avatarId,26)+'</td>'+
           '<td><strong>'+cn.flag+' '+esc(label)+'</strong>'+(u.guest?' <small class="meta">('+esc(LIVE_LABELS.guestTag)+')</small>':'')+'</td>'+
           '<td>'+esc(u.school)+'</td>'+
-          '<td>'+u.zonesDone+'/7</td>'+
+          '<td>'+esc(zoneTagFor(u.zoneIndex))+'<br><small class="meta">'+u.zonesDone+'/7</small></td>'+
           '<td><strong>'+u.score+' ✦</strong></td>'+
           '<td><span class="rg-status-on">'+esc(LIVE_LABELS.onlineBadge)+'</span></td>'+
         '</tr>';
@@ -1740,7 +2364,7 @@ function openCommunityModal(tab='ranking'){
         const cn=getCountry(s.country);
         return '<div class="rg-rank-row">'+
           '<span class="rg-rank-medal">'+medalFor(idx)+'</span>'+
-          '<div class="rg-rank-meta"><strong>'+cn.flag+' '+esc(s.school)+'</strong><small>'+s.explorers+' '+esc(LIVE_LABELS.kpiExplorers)+' · '+s.zonesDone+' '+esc(ui.zonesDone)+' · '+s.visits+' '+esc(LIVE_LABELS.colVisits)+'</small></div>'+
+          '<div class="rg-rank-meta"><strong>'+cn.flag+' '+esc(s.school)+'</strong><small>'+s.explorers+' '+esc(LIVE_LABELS.kpiExplorers)+' · '+s.zonesDone+' '+esc(ui.zonesDone)+' · 💧 '+fmtNum(s.waterSavedL)+' L · 🌱 '+fmtNum(s.carbonSavedKg,2)+' kg</small></div>'+
           '<span class="rg-rank-score">'+s.totalScore+' ✦</span>'+
         '</div>';
       }).join('')
@@ -2000,11 +2624,13 @@ subscribeFirebaseState({
   }
 }).catch(e=>console.warn('Firebase init deferred:',e?.message||e));
 
-// Initial & periodic live presence sync
+// Initial & periodic live presence sync (real-time 12s polling while visible)
+let lastPoseRedrawAt=0;
 fetchLiveStats();
+sendLiveHeartbeat();
 setInterval(()=>{
   if(document.visibilityState==='visible')sendLiveHeartbeat();
-},20000);
+},12000);
 setInterval(()=>{
   if(document.visibilityState==='visible'&&fbUser)touchExplorerPresence(fbUser);
 },60000);
@@ -2018,7 +2644,8 @@ async function load(){
   if(loading)return loading;
   loading=(async()=>{
     try{
-      $('entry-tutorial-video')?.pause?.();
+      const tv=$('entry-tutorial-video');
+      if(tv){tv.pause();tv.muted=true;}
       const eb=$('enter');if(eb)eb.disabled=true;
       const {createRegenWorld}=await import('./regen-world-engine.js?v=8.0-cobble-glow-nature');
       const p=computeProgress(state,language);
@@ -2043,11 +2670,20 @@ async function load(){
           else if(a?.kind==='digital-work')btn.textContent='E · '+ui.exhibitionBtn;
         },
         location:text=>$('location').textContent=text,
-        pose:pose=>{playerPose=pose;updateWayfinder()},
+        pose:pose=>{
+          playerPose=pose;
+          updateWayfinder();
+          const now=performance.now();
+          if(now-lastPoseRedrawAt>900){
+            lastPoseRedrawAt=now;
+            renderWorldLiveTelemetry(false);
+          }
+        },
         xr:active=>{
           $('exit-xr').hidden=!active;
           $('joystick').hidden=Boolean(active);
           $('route-stepper').hidden=Boolean(active);
+          const wt=$('world-live-telemetry');if(wt)wt.hidden=Boolean(active);
         }
       },{
         modelURL:'./assets/regen-world.glb',
@@ -2067,11 +2703,18 @@ async function load(){
       $('route-stepper').hidden=false;
       $('crosshair').hidden=false;
       $('joystick').hidden=false;
+      const wt=$('world-live-telemetry');
+      if(wt){
+        worldTelemetryCollapsed=window.innerWidth<=920;
+        wt.hidden=false;
+        renderWorldLiveTelemetry(false);
+      }
       $('vr-button').disabled=!viewer.support.vr;
       $('ar-button').disabled=!viewer.support.ar;
       viewer.setActiveZone?.(activeStepIndex,p.completedSet);
       renderRouteStepper();
       updateWayfinder();
+      sendLiveHeartbeat();
       tryAutoPlayAmbient();
       toast(ui.controlsHint);
       return viewer;
