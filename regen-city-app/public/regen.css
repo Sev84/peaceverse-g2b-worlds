@@ -4918,5 +4918,116 @@ body.regen .rg-mural-modal-fig figcaption {
   }
 }
 
+/* Android APK & iOS Install Button + Modal */
+body.regen .routes .rg-nav-install {
+  background: linear-gradient(135deg, #0d5e48, #197c5c);
+  color: #ffffff;
+  font-weight: 800;
+  margin-bottom: 5px;
+  padding: 9px 10px;
+  font-size: 12.2px;
+  border: 1px solid #6df2bc;
+}
+body.regen .routes .rg-nav-install:hover {
+  background: linear-gradient(135deg, #12755a, #1e9670);
+}
+body.regen .rg-install-sub {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #2c4a42;
+}
+body.regen .rg-install-safety {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #e5f5ee;
+  border: 1px solid #96d6b8;
+  color: #103b31;
+  font-size: 12.3px;
+  margin-bottom: 12px;
+}
+body.regen .rg-install-safety p {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+body.regen .rg-install-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+body.regen .rg-install-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+body.regen .rg-install-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f5f9f6;
+  border: 1px solid #cfe2d8;
+  color: #11302a;
+}
+body.regen .rg-install-card h4 {
+  margin: 6px 0 8px;
+  font-size: 14px;
+  color: #0d2f28;
+}
+body.regen .rg-install-card ol {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #2b4c44;
+}
+body.regen .rg-inst-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+body.regen .rg-inst-badge.green { background: #d5f5e5; color: #0c583c; }
+body.regen .rg-inst-badge.blue { background: #d9efff; color: #0d4b7a; }
+body.regen .rg-inst-badge.rose { background: #fde6ef; color: #8c1f4d; }
+body.regen .rg-inst-dl {
+  display: block;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 800;
+  font-size: 13px;
+  background: linear-gradient(135deg, #0d6a4c, #178d64);
+  color: #ffffff;
+  border: 1px solid #5ee7b7;
+}
+body.regen .rg-inst-hash {
+  margin-top: 8px;
+  font-size: 10.5px;
+  color: #41635a;
+  word-break: break-all;
+}
+body.regen .rg-inst-hash code {
+  display: block;
+  margin-top: 3px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: #e9f1ed;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+}
+body.regen .rg-inst-note {
+  margin: 8px 0 0;
+  font-size: 11.2px;
+  color: #49665e;
+  line-height: 1.4;
+}
+@media (max-width: 760px) {
+  body.regen .rg-install-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 

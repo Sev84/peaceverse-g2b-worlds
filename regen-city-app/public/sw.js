@@ -1,4 +1,4 @@
-const CACHE = 'stemcycle-regen-city-v11';
+const CACHE = 'stemcycle-regen-city-v12';
 const CORE = ['/', '/regen.html', '/regen.css', '/world.css', '/regen-world-map.mjs', '/manifest.webmanifest', '/assets/regen-logo-192-v12.png', '/assets/regen-logo-share-512.jpg', '/assets/icon-maskable-512.png', '/assets/regen-selected-logo.png'];
 
 self.addEventListener('install', (event) => {
@@ -18,7 +18,16 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== location.origin || url.pathname === '/healthz' || url.pathname.endsWith('.mp4') || url.pathname.endsWith('.webm')) return;
+  if (
+    event.request.method !== 'GET' ||
+    url.origin !== location.origin ||
+    url.pathname === '/healthz' ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/downloads/') ||
+    url.pathname.endsWith('.apk') ||
+    url.pathname.endsWith('.mp4') ||
+    url.pathname.endsWith('.webm')
+  ) return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {

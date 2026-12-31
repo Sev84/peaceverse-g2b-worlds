@@ -227,6 +227,13 @@ export async function createRegenWorld(host,callbacks,config={}){
  world.add(canalEW);
 
  const meta=await (await fetch(config.metadataURL||'./assets/regen-metadata.json')).json();
+ if(meta.walkBoundary?.type==='rect'&&Array.isArray(meta.walkBoundary.max)){
+  meta.walkBoundary.max[1]=Math.max(Number(meta.walkBoundary.max[1])||30.5,56.5);
+ }
+ meta.walkSurfaces=Array.isArray(meta.walkSurfaces)?[
+  ...meta.walkSurfaces,
+  {type:'rect',center:[0,45.5],halfSize:[34.5,11],height:0.42,label:'Rear Eco-Build Park'}
+ ]:[];
  if(!meta.galleries){
   meta.galleries=(meta.topicHotspots||[]).map((h,i)=>({
    ...h,
@@ -1105,17 +1112,84 @@ export async function createRegenWorld(host,callbacks,config={}){
   return Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
  };
 
+ const activePlotsById=new Map();
+ const placedMeshes=new Map();
+ let currentSelfId='';
+ let dragObj=null;
+ const dragRing=new THREE.Mesh(
+  new THREE.RingGeometry(0.95,1.28,32).rotateX(-Math.PI/2),
+  new THREE.MeshBasicMaterial({color:'#00f5b8',transparent:true,opacity:0.95,side:THREE.DoubleSide,depthWrite:false,toneMapped:false})
+ );
+ dragRing.visible=false;
+ world.add(dragRing);
+
+ function canDragPlaced(action){
+  if(!action||action.kind!=='placed'||!action.id)return false;
+  if(currentSelfId&&action.ownerId===currentSelfId)return true;
+  if(action.plotId&&currentSelfId){
+   const pl=activePlotsById.get(action.plotId);
+   if(pl?.rented&&pl.lease?.ownerId===currentSelfId)return true;
+  }
+  return false;
+ }
+
+ function clampToBoundPlot(plotId,nx,nz){
+  const pl=plotId?activePlotsById.get(plotId):null;
+  if(pl){
+   const dx=nx-pl.x,dz=nz-pl.z;
+   const maxR=Math.max(0.8,(Number(pl.r)||4.2)-0.55);
+   const dist=Math.hypot(dx,dz);
+   if(dist>maxR&&dist>1e-5){
+    return [pl.x+(dx/dist)*maxR,pl.z+(dz/dist)*maxR];
+   }
+   return [nx,nz];
+  }
+  return [THREE.MathUtils.clamp(nx,-36,36),THREE.MathUtils.clamp(nz,-33,55.5)];
+ }
+
  renderer.domElement.addEventListener('pointerdown',e=>{
   if(paused||session)return;
   activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(activePointers.size>=2){
    dragging=false;
+   dragObj=null;
+   dragRing.visible=false;
    moved=999;
    pinchDist=getPinchDist();
    pinchOutAccum=0;
    return;
   }
   if(mode!=='walk')return;
+  // Check if user grabbed one of their own/rented-plot 3D eco-objects to drag it inside its workspace
+  const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
+  ray.setFromCamera(ndc,camera);
+  const grabHit=ray.intersectObjects(collabTargets,false).find(h=>h.distance<34&&canDragPlaced(h.object.userData.action));
+  if(grabHit){
+   const act=grabHit.object.userData.action;
+   const mesh=placedMeshes.get(act.id);
+   if(mesh){
+    dragObj={
+     pointerId:e.pointerId,
+     id:act.id,
+     plotId:act.plotId||'',
+     action:act,
+     mesh,
+     startX:mesh.position.x,
+     startZ:mesh.position.z,
+     curX:mesh.position.x,
+     curZ:mesh.position.z,
+     movedDist:0
+    };
+    const gy=groundHeight(mesh.position.x,mesh.position.z,meta);
+    dragRing.position.set(mesh.position.x,gy+0.12,mesh.position.z);
+    dragRing.visible=true;
+    renderer.domElement.style.cursor='grabbing';
+    dragging=false;
+    walkTarget=null;
+    try{renderer.domElement.setPointerCapture(e.pointerId)}catch{}
+    return;
+   }
+  }
   dragging=true;lastX=e.clientX;lastY=e.clientY;moved=0;
   try{renderer.domElement.setPointerCapture(e.pointerId)}catch{}
  });
@@ -1123,6 +1197,23 @@ export async function createRegenWorld(host,callbacks,config={}){
  renderer.domElement.addEventListener('pointermove',e=>{
   if(activePointers.has(e.pointerId))activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(paused||session)return;
+  if(dragObj&&dragObj.pointerId===e.pointerId&&mode==='walk'){
+   const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
+   ray.setFromCamera(ndc,camera);
+   const dragY=groundHeight(dragObj.curX,dragObj.curZ,meta);
+   const dragPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-dragY);
+   const pt=new THREE.Vector3();
+   if(ray.ray.intersectPlane(dragPlane,pt)){
+    const [cx,cz]=clampToBoundPlot(dragObj.plotId,pt.x,pt.z);
+    const gy=groundHeight(cx,cz,meta);
+    dragObj.curX=cx;
+    dragObj.curZ=cz;
+    dragObj.movedDist=Math.hypot(cx-dragObj.startX,cz-dragObj.startZ);
+    dragObj.mesh.position.set(cx,gy+(dragObj.plotId?0.12:0),cz);
+    dragRing.position.set(cx,gy+0.15,cz);
+   }
+   return;
+  }
   if(activePointers.size===2&&mode==='walk'){
    const dist=getPinchDist();
    if(pinchDist>0&&dist>0){
@@ -1162,7 +1253,7 @@ export async function createRegenWorld(host,callbacks,config={}){
     const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
     ray.setFromCamera(ndc,camera);
     const over=ray.intersectObjects([...targets,...collabTargets],false).find(h=>{const k=h.object.userData.action?.kind;return h.distance<(k==='topic'?30:k==='plot'||k==='placed'||k==='peer'||k==='mural'?34:14)});
-    renderer.domElement.style.cursor=over?'pointer':'grab';
+    renderer.domElement.style.cursor=over?(canDragPlaced(over.object.userData.action)?'move':'pointer'):'grab';
    }
    return;
   }
@@ -1178,6 +1269,18 @@ export async function createRegenWorld(host,callbacks,config={}){
  renderer.domElement.addEventListener('pointerup',e=>{
   activePointers.delete(e.pointerId);
   if(activePointers.size<2){pinchDist=0;pinchOutAccum=0;}
+  if(dragObj&&dragObj.pointerId===e.pointerId){
+   const finished=dragObj;
+   dragObj=null;
+   dragRing.visible=false;
+   renderer.domElement.style.cursor='grab';
+   if(finished.movedDist>0.18){
+    callbacks.onMovePlacedObject?.({id:finished.id,x:finished.curX,z:finished.curZ,plotId:finished.plotId});
+   }else{
+    activate(finished.action);
+   }
+   return;
+  }
   const wasDragging=dragging;dragging=false;
   if(mode==='walk'&&wasDragging&&moved<6&&!paused&&!session){
    const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
@@ -1189,7 +1292,7 @@ export async function createRegenWorld(host,callbacks,config={}){
    if(hit){activate(hit.object.userData.action);return;}
    const pt=new THREE.Vector3();
    if(ray.ray.intersectPlane(groundPlane,pt)&&pt.distanceTo(camera.position)<68){
-    if(pt.x>=-40&&pt.x<=40&&pt.z>=-36&&pt.z<=34){
+    if(pt.x>=-40&&pt.x<=40&&pt.z>=-36&&pt.z<=56){
      walkTo(pt.x,pt.z);
     }
    }
@@ -1198,6 +1301,8 @@ export async function createRegenWorld(host,callbacks,config={}){
  renderer.domElement.addEventListener('pointercancel',e=>{
   activePointers.delete(e.pointerId);
   if(activePointers.size<2){pinchDist=0;pinchOutAccum=0;}
+  dragObj=null;
+  dragRing.visible=false;
   dragging=false;
  });
 
@@ -1593,7 +1698,7 @@ export async function createRegenWorld(host,callbacks,config={}){
    new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})
   );
   hit.position.y=1.5;
-  hit.userData.action={kind:'placed',object:item};
+  hit.userData.action={kind:'placed',id:item.id||'',ownerId:item.ownerId||'',plotId:item.plotId||'',object:item};
   g.add(hit);
   return g;
  }
@@ -1646,6 +1751,9 @@ export async function createRegenWorld(host,callbacks,config={}){
  }
 
  function syncPlots(plots=[],selfId=''){
+  currentSelfId=selfId||'';
+  activePlotsById.clear();
+  for(const p of plots)if(p?.id)activePlotsById.set(p.id,p);
   const sig=plots.map(p=>p.id+':'+(p.rented?(p.lease?.ownerId||'')+':'+(p.lease?.activityTitle||''):'free')).join('|')+'#'+selfId;
   if(sig===lastPlotsSig)return;
   lastPlotsSig=sig;
@@ -1653,24 +1761,33 @@ export async function createRegenWorld(host,callbacks,config={}){
   for(const p of plots){
    const gy=groundHeight(p.x,p.z,meta);
    const g=new THREE.Group();
-   g.position.set(p.x,gy+0.03,p.z);
+   g.position.set(p.x,gy,p.z);
    const isMine=Boolean(p.rented&&selfId&&p.lease?.ownerId===selfId);
    const col=isMine?'#00f5b8':p.rented?'#ffb938':'#38bdf8';
-   const disc=new THREE.Mesh(new THREE.CircleGeometry(p.r,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:p.rented?0.3:0.18,side:THREE.DoubleSide,depthWrite:false}));
+   // Raised solid ground workspace platform bound to this plot
+   const pad=new THREE.Mesh(
+    new THREE.CylinderGeometry(p.r,p.r+0.24,0.12,32),
+    new THREE.MeshStandardMaterial({color:isMine?'#1a4d41':p.rented?'#4a3e28':'#2c4948',roughness:0.82,metalness:0.08})
+   );
+   pad.position.y=0.06;
+   pad.userData.action={kind:'plot',plotId:p.id};
+   g.add(pad);
+   const disc=new THREE.Mesh(new THREE.CircleGeometry(p.r-0.18,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:p.rented?0.26:0.15,side:THREE.DoubleSide,depthWrite:false}));
+   disc.position.y=0.13;
    disc.userData.action={kind:'plot',plotId:p.id};
    g.add(disc);
-   const ring=new THREE.Mesh(new THREE.RingGeometry(p.r-0.18,p.r+0.06,36).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.95,side:THREE.DoubleSide,toneMapped:false}));
-   ring.position.y=0.02;g.add(ring);
+   const ring=new THREE.Mesh(new THREE.RingGeometry(p.r-0.18,p.r+0.08,36).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.95,side:THREE.DoubleSide,toneMapped:false}));
+   ring.position.y=0.14;g.add(ring);
    for(let k=0;k<4;k++){
     const a=(k*Math.PI)/2+Math.PI/4;
-    const bollard=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,0.85,8),new THREE.MeshStandardMaterial({color:'#1c3533',emissive:col,emissiveIntensity:0.55,roughness:0.4}));
-    bollard.position.set(Math.cos(a)*(p.r-0.05),0.42,Math.sin(a)*(p.r-0.05));
+    const bollard=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.12,0.92,8),new THREE.MeshStandardMaterial({color:'#1c3533',emissive:col,emissiveIntensity:0.55,roughness:0.4}));
+    bollard.position.set(Math.cos(a)*(p.r-0.06),0.5,Math.sin(a)*(p.r-0.06));
     g.add(bollard);
    }
    const spTitle=p.rented?(p.id+' · 2× @'+String(p.lease?.username||'Team')):(p.id+' · '+p.rentCost+' ✦ (2×)');
-   const spSub=p.rented?String(p.lease?.activityTitle||'Active Plot'):String(p.label?.tr||p.label?.en||'Activity Plot');
-   const sp=makeCollabSprite(spTitle,spSub,isMine?'#0c4f3d':p.rented?'#5b3a05':'#10374c',col,3.5,1.08);
-   sp.position.set(0,3.25,0);sp.userData.action={kind:'plot',plotId:p.id};
+   const spSub=p.rented?String(p.lease?.activityTitle||'Active Workspace'):String(p.label?.tr||p.label?.en||'Workspace Plot');
+   const sp=makeCollabSprite(spTitle,spSub,isMine?'#0c4f3d':p.rented?'#5b3a05':'#10374c',col,3.8,1.15);
+   sp.position.set(0,3.6,0);sp.userData.action={kind:'plot',plotId:p.id};
    g.add(sp);
    plotGroup.add(g);
   }
@@ -1678,36 +1795,57 @@ export async function createRegenWorld(host,callbacks,config={}){
  }
 
  function syncPlacedObjects(objects=[]){
-  const sig=objects.map(o=>o.id+':'+(o.modelType||'')+':'+(o.suggestion||'')).join('|');
-  if(sig===lastObjectsSig)return;
+  const sig=objects.map(o=>o.id+':'+(o.modelType||'')+':'+(o.suggestion||'')+':'+(o.plotId||'')).join('|');
+  if(sig===lastObjectsSig){
+   for(const o of objects){
+    if(dragObj&&dragObj.id===o.id)continue;
+    const m=placedMeshes.get(o.id);
+    if(m){
+     const gy=groundHeight(o.x,o.z,meta);
+     m.position.set(o.x,gy+(o.plotId?0.12:0),o.z);
+    }
+   }
+   return;
+  }
   lastObjectsSig=sig;
   spinningRotors.length=0;
   sensorLeds.length=0;
+  placedMeshes.clear();
   disposeGroup(buildGroup);
   for(const o of objects){
    const gy=groundHeight(o.x,o.z,meta);
    const m=buildEcoModelMesh(o.modelType,o);
-   m.position.set(o.x,gy,o.z);
+   m.position.set(o.x,gy+(o.plotId?0.12:0),o.z);
    m.rotation.y=Number(o.rotationY)||0;
    m.traverse(child=>{
     if(child.userData?.rotor)spinningRotors.push(child);
     if(child.userData?.led)sensorLeds.push(child);
    });
+   placedMeshes.set(o.id,m);
    buildGroup.add(m);
   }
   rebuildCollabTargets();
  }
 
+ function updatePlacedObjectPosition(id,x,z){
+  if(dragObj&&dragObj.id===id)return;
+  const m=placedMeshes.get(id);
+  if(!m)return;
+  const gy=groundHeight(x,z,meta);
+  m.position.set(x,gy+0.12,z);
+ }
+
  function gotoCoords(x,z,lookX,lookZ){
   walkTarget=null;
   const tx=THREE.MathUtils.clamp(Number(x)||0,-36,36);
-  const tz=THREE.MathUtils.clamp(Number(z)||0,-33,30);
-  const lx=Number.isFinite(Number(lookX))?Number(lookX):tx;
-  const lz=Number.isFinite(Number(lookZ))?Number(lookZ):tz;
+  const tz=THREE.MathUtils.clamp(Number(z)||0,-33,55.5);
+  const hasExplicitLook=Number.isFinite(Number(lookX))&&Number.isFinite(Number(lookZ));
+  const lx=hasExplicitLook?Number(lookX):tx;
+  const lz=hasExplicitLook?Number(lookZ):tz;
   const cx=THREE.MathUtils.clamp(tx,-36,36);
-  const cz=THREE.MathUtils.clamp(tz+6.8,-33,31);
+  const cz=hasExplicitLook?tz:THREE.MathUtils.clamp(tz+6.8,-33,55.5);
   const gy=groundHeight(cx,cz,meta);
-  const ly=groundHeight(lx,lz,meta)+1.3;
+  const ly=groundHeight(lx,lz,meta)+1.45;
   setMode('walk');
   look([cx,gy+meta.eyeHeight,cz],[lx,ly,lz]);
   saveWalkPose();
@@ -1774,6 +1912,7 @@ export async function createRegenWorld(host,callbacks,config={}){
    const dist=42+(i%4)*4.8;
    const tx=Math.cos(ang)*dist;
    const tz=Math.sin(ang)*dist;
+   if(tz>31&&Math.abs(tx)<40)continue;
    const sc=0.88+(i%3)*0.18;
    const trunk=new THREE.Mesh(trunkGeo,trunkMat);
    trunk.position.set(tx,1.5*sc,tz);
@@ -1793,10 +1932,41 @@ export async function createRegenWorld(host,callbacks,config={}){
    sceneryGrp.add(trunk,lowC,topC);
   }
 
+  // Dedicated open Rear Eco-Build Park terrace behind the city (z=35..56) for rentable 2x plots (P1-P7)
+  const rearDeckMat=new THREE.MeshStandardMaterial({color:'#c8b99c',roughness:0.9,metalness:0.02});
+  const rearTrimMat=new THREE.MeshStandardMaterial({color:'#23594a',roughness:0.75,metalness:0.08});
+  const rearDeck=new THREE.Mesh(new THREE.BoxGeometry(68,0.42,21.5),rearDeckMat);
+  rearDeck.position.set(0,0.21,45.75);
+  rearDeck.receiveShadow=false;
+  sceneryGrp.add(rearDeck);
+  const rearBorder=new THREE.Mesh(new THREE.BoxGeometry(69.2,0.34,22.7),rearTrimMat);
+  rearBorder.position.set(0,0.17,45.75);
+  sceneryGrp.add(rearBorder);
+  // Connecting walkway bridges from city back promenade into the Eco-Build Park
+  for(const bx of [-7.5,7.5]){
+   const bridge=new THREE.Mesh(new THREE.BoxGeometry(4.2,0.4,5.8),rearDeckMat);
+   bridge.position.set(bx,0.2,33.2);
+   sceneryGrp.add(bridge);
+  }
+  // Open-air archway welcoming explorers to the Rear Eco-Build Park
+  const archPostMat=new THREE.MeshStandardMaterial({color:'#1c473d',roughness:0.6,metalness:0.18});
+  const archGoldMat=new THREE.MeshStandardMaterial({color:'#e5c67e',roughness:0.35,metalness:0.5});
+  for(const px of [-4.2,4.2]){
+   const post=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.22,4.4,10),archPostMat);
+   post.position.set(px,2.62,36.2);
+   sceneryGrp.add(post);
+  }
+  const archBeam=new THREE.Mesh(new THREE.BoxGeometry(8.9,0.28,0.34),archGoldMat);
+  archBeam.position.set(0,4.82,36.2);
+  sceneryGrp.add(archBeam);
+  const archSign=makeCollabSprite('🏗️ Eco-Build Park · P1–P7 (2×)','Drag your models inside your rented workspace','#0c3f34','#ffe08a',5.6,1.25);
+  archSign.position.set(0,5.65,36.2);
+  sceneryGrp.add(archSign);
+
   // 5 tall coastal eco wind turbines spinning gently beyond the walkable perimeter
   const towerMat=new THREE.MeshStandardMaterial({color:'#edf5f4',roughness:0.35,metalness:0.15});
   const hubMat=new THREE.MeshStandardMaterial({color:'#d9b86c',roughness:0.35,metalness:0.4});
-  const turbineSpots=[[-52,-46,0.6],[52,-42,-0.5],[58,18,-1.2],[-56,30,1.1],[12,56,0.1]];
+  const turbineSpots=[[-52,-46,0.6],[52,-42,-0.5],[58,18,-1.2],[-56,30,1.1],[46,58,0.1]];
   for(const [tx,tz,rotY] of turbineSpots){
    const tg=new THREE.Group();
    tg.position.set(tx,0,tz);
@@ -1990,7 +2160,7 @@ export async function createRegenWorld(host,callbacks,config={}){
 
  return {
   support,meta,setMode,togglePlanMode,zoomBy,goto,gotoCoords,walkTo,nudgeMove,interact,setPaused,setCompletedZones,setActiveZone,captureFrame,
-  syncPeers,syncPlots,syncPlacedObjects,
+  syncPeers,syncPlots,syncPlacedObjects,updatePlacedObjectPosition,
   startXR,endXR:()=>xrController.end(),isXR:()=>xrMode==='immersive-vr',
   showXRPanel,clearXRPanel,
   setMove:(key,value)=>keys[key]=value,

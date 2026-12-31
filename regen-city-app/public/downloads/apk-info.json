@@ -1,0 +1,10 @@
+{
+  "filename": "STEMCYCLE-G2B-ReGen-3D-City.apk",
+  "version": "13.2.0",
+  "versionCode": 13,
+  "packageId": "org.stemcycle.regencity",
+  "sizeBytes": 123633,
+  "sha256": "3b88ba1ba1b24028e6de414815bae044ca13a7ad48c5d5302dfe095b9e94202a",
+  "permissions": ["INTERNET"],
+  "builtAt": "2026-12-31T15:12:59Z"
+}

@@ -1440,6 +1440,11 @@ function applyCollabPayload(kind,data){
     if(Array.isArray(data.plots))collabState.plots=data.plots;
   }else if(kind==='objects'){
     if(Array.isArray(data.objects))collabState.objects=data.objects;
+  }else if(kind==='object_moved'){
+    if(Array.isArray(data.objects))collabState.objects=data.objects;
+    if(data.object?.id){
+      viewer?.updatePlacedObjectPosition?.(data.object.id,data.object.x,data.object.z);
+    }
   }else if(kind==='suggestions'){
     if(Array.isArray(data.suggestions))collabState.suggestions=data.suggestions;
   }else if(kind==='chat'){
@@ -1479,7 +1484,7 @@ function connectCollabStream(){
   try{
     const es=new EventSource('./api/collab/stream');
     collabEventSource=es;
-    ['snapshot','peers','plots','objects','suggestions','chat'].forEach(ev=>{
+    ['snapshot','peers','plots','objects','object_moved','suggestions','chat'].forEach(ev=>{
       es.addEventListener(ev,e=>{
         try{applyCollabPayload(ev,JSON.parse(e.data));}catch{}
       });
@@ -1495,6 +1500,41 @@ function connectCollabStream(){
     if(collabPollTimer){clearInterval(collabPollTimer);collabPollTimer=null;}
   }catch{
     if(!collabPollTimer)collabPollTimer=setInterval(fetchCollabState,4000);
+  }
+}
+
+async function teleportToPlot(plot,focusObj=null){
+  if(!plot)return;
+  const v=await load();
+  if(!v?.gotoCoords)return;
+  const r=Number(plot.r)||4.2;
+  const standZ=Math.max(-32,plot.z-r-3.0);
+  const lx=focusObj?Number(focusObj.x):plot.x;
+  const lz=focusObj?Number(focusObj.z):plot.z;
+  v.gotoCoords(plot.x,standZ,lx,lz);
+}
+
+async function movePlacedObjectAction({id,x,z,plotId}={}){
+  if(!id)return;
+  const res=await fetch('./api/collab/build/move',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({sid:sessionSid,id,x,z})
+  }).catch(()=>null);
+  if(res?.ok){
+    const d=await res.json().catch(()=>({}));
+    if(d.object){
+      const idx=collabState.objects.findIndex(o=>o.id===d.object.id);
+      if(idx>=0)collabState.objects[idx]=d.object;
+      viewer?.updatePlacedObjectPosition?.(d.object.id,d.object.x,d.object.z);
+    }
+    const moveMsg={
+      en:'↔️ Model moved inside your workspace'+(plotId?' ('+plotId+')':'')+'!',
+      tr:'↔️ Nesne çalışma alanında yeni konumuna taşındı'+(plotId?' ('+plotId+')':'')+'!',
+      ro:'↔️ Modelul a fost mutat în parcela ta'+(plotId?' ('+plotId+')':'')+'!',
+      uk:'↔️ Модель переміщено у твоїй ділянці'+(plotId?' ('+plotId+')':'')+'!'
+    }[language]||'↔️ Model moved!';
+    toast(moveMsg);
   }
 }
 
@@ -1778,8 +1818,7 @@ function openCollabStudio(tab='plots',preselectPlotId=''){
     const pl=plots.find(x=>x.id===b.dataset.goPlot);
     if(!pl)return;
     closeWide();
-    const v=await load();
-    v?.gotoCoords?.(pl.x,pl.z,pl.x,pl.z);
+    await teleportToPlot(pl);
   });
   $('wide-dialog-body').querySelectorAll('[data-build-plot]').forEach(b=>b.onclick=()=>openCollabStudio('build',b.dataset.buildPlot));
   $('wide-dialog-body').querySelectorAll('[data-rent-plot]').forEach(b=>b.onclick=async()=>{
@@ -1809,6 +1848,8 @@ function openCollabStudio(tab='plots',preselectPlotId=''){
     if(d.plots)collabState.plots=d.plots;
     syncCollabToViewer();
     updateProgressUI();
+    const rentedPlot=(collabState.plots||[]).find(x=>x.id===pid);
+    if(rentedPlot&&viewer)teleportToPlot(rentedPlot);
     toast(COLLAB_LABELS.rentOk);
     openCollabStudio('build',pid);
   });
@@ -1852,18 +1893,29 @@ function openCollabStudio(tab='plots',preselectPlotId=''){
     if(d.object&&!collabState.objects.some(o=>o.id===d.object.id))collabState.objects.push(d.object);
     syncCollabToViewer();
     updateProgressUI();
-    toast(COLLAB_LABELS.placedOk+' (+'+awarded+' ✦'+(d.doubleAwarded?' · 2×!':'')+')');
+    const dragHint={
+      en:' · Drag model to reposition inside workspace!',
+      tr:' · Çalışma alanında nesneyi sürükleyip taşıyabilirsin!',
+      ro:' · Trage modelul pentru a-l muta în parcelă!',
+      uk:' · Перетягуй модель усередині ділянки!'
+    }[language]||'';
+    toast(COLLAB_LABELS.placedOk+' (+'+awarded+' ✦'+(d.doubleAwarded?' · 2×!':'')+')'+dragHint);
     if(d.object){
       closeWide();
-      const v=await load();
-      v?.gotoCoords?.(d.object.x,d.object.z,d.object.x,d.object.z);
+      const boundPlot=d.object.plotId?(collabState.plots||[]).find(x=>x.id===d.object.plotId):null;
+      if(boundPlot){
+        await teleportToPlot(boundPlot,d.object);
+      }else{
+        const v=await load();
+        v?.gotoCoords?.(d.object.x,d.object.z-5.2,d.object.x,d.object.z);
+      }
     }
   };
   $('wide-dialog-body').querySelectorAll('[data-goto-obj-x]').forEach(b=>b.onclick=async()=>{
     const x=Number(b.dataset.gotoObjX)||0,z=Number(b.dataset.gotoObjZ)||0;
     closeWide();
     const v=await load();
-    v?.gotoCoords?.(x,z,x,z);
+    v?.gotoCoords?.(x,z-5.2,x,z);
   });
   $('wide-dialog-body').querySelectorAll('[data-del-obj]').forEach(b=>b.onclick=async()=>{
     const res=await fetch('./api/collab/build/delete',{
@@ -2404,6 +2456,162 @@ function renderEntryPosterCard(){
 }
 renderEntryPosterCard();
 
+const INSTALL_LABELS={
+  en:{
+    btn:'📱 Android APK & iOS',
+    title:'Install App · Android APK & iOS',
+    sub:'Use directly on the web, install the official Android .APK (INTERNET permission only), or add to your iPhone/iPad Home Screen.',
+    safetyTitle:'eSafety & Automatic Updates',
+    safetyBody:'Child-safe by design: INTERNET permission only (no contacts, camera, or location access). Updates load automatically from the live cloud app — students never need to reinstall.',
+    apkTitle:'Android App (.APK · Direct Install)',
+    apkSteps:[
+      'Tap the Download APK button below on your Android phone or tablet.',
+      'Open the downloaded .apk file and allow installation from your browser if prompted.',
+      'Launch STEMCYCLE G2B ReGen directly from your Home Screen.'
+    ],
+    apkDownload:'Download Android APK',
+    apkCheck:'SHA-256 checksum',
+    chromeTitle:'Android Chrome / Edge (No APK needed)',
+    chromeSteps:[
+      'Open https://stemcycle-regen-city.cloud.run in Chrome or Edge.',
+      'Tap ⋮ (menu) → “Install app” or “Add to Home screen”.',
+      'Confirm “Install” to add the full-screen icon.'
+    ],
+    iosTitle:'iPhone / iPad (iOS Safari · Home Screen App)',
+    iosSteps:[
+      'Open https://stemcycle-regen-city.cloud.run in Safari on iPhone or iPad.',
+      'Tap the Share icon (↑) at the bottom/top bar.',
+      'Scroll down, select “Add to Home Screen”, and tap “Add”.'
+    ],
+    iosNote:'Apple does not allow direct .ipa sideloading outside the App Store; adding via Safari installs the official full-screen Home Screen app with our logo icon.'
+  },
+  tr:{
+    btn:'📱 Android APK & iOS',
+    title:'Uygulamayı Kur · Android APK & iOS',
+    sub:'Web üzerinden anında kullan, resmi Android .APK dosyasını indir (yalnızca INTERNET izni) ya da iPhone/iPad Ana Ekranına ekle.',
+    safetyTitle:'e-Güvenlik ve Otomatik Güncelleme',
+    safetyBody:'Öğrenci güvenliği önceliklidir: yalnızca INTERNET izni ister (rehber, kamera, konum erişimi yoktur). Yeni güncellemeler otomatik yüklenir; yeniden indirme gerekmez.',
+    apkTitle:'Android Uygulaması (.APK · Doğrudan Kurulum)',
+    apkSteps:[
+      'Android telefon veya tabletinde aşağıdaki APK İndir düğmesine dokun.',
+      'İnen .apk dosyasını aç ve gerekirse tarayıcıdan kurulum iznini onayla.',
+      'Ana ekranındaki STEMCYCLE G2B ReGen logosuna dokunarak başlat.'
+    ],
+    apkDownload:'Android APK İndir',
+    apkCheck:'SHA-256 doğrulama kodu',
+    chromeTitle:'Android Chrome / Edge (APK gerekmeden)',
+    chromeSteps:[
+      'Chrome veya Edge ile https://stemcycle-regen-city.cloud.run adresini aç.',
+      'Sağ üstteki ⋮ menüsüne → “Uygulamayı yükle” / “Ana ekrana ekle” seçeneğine dokun.',
+      'Onayla ve tam ekran kısayoldan başlat.'
+    ],
+    iosTitle:'iPhone / iPad (iOS Safari · Ana Ekran Uygulaması)',
+    iosSteps:[
+      'iPhone veya iPad cihazında Safari ile https://stemcycle-regen-city.cloud.run adresini aç.',
+      'Alt/üst çubuktaki Paylaş (↑) simgesine dokun.',
+      'Aşağı kaydırıp “Ana Ekrana Ekle” → “Ekle” seçeneğine dokun.'
+    ],
+    iosNote:'Apple, App Store dışında doğrudan .ipa kurulumuna izin vermez; Safari üzerinden “Ana Ekrana Ekle” adımıyla resmi logolu tam ekran iOS uygulaması olarak kurulur.'
+  },
+  ro:{
+    btn:'📱 Android APK & iOS',
+    title:'Instalează Aplicația · Android APK & iOS',
+    sub:'Folosește portalul pe web, instalează fișierul oficial Android .APK (doar permisiunea INTERNET) sau adaugă-l pe ecranul principal iOS.',
+    safetyTitle:'eSafety și Actualizări Automate',
+    safetyBody:'Sigur pentru elevi: solicită doar permisiunea INTERNET. Actualizările se încarcă automat fără reinstalare.',
+    apkTitle:'Aplicație Android (.APK)',
+    apkSteps:[
+      'Apasă butonul de descărcare APK de mai jos pe telefonul sau tableta Android.',
+      'Deschide fișierul .apk descărcat și aprobă instalarea dacă browserul solicită.',
+      'Pornește STEMCYCLE G2B ReGen de pe ecranul principal.'
+    ],
+    apkDownload:'Descarcă Android APK',
+    apkCheck:'Cod verificare SHA-256',
+    chromeTitle:'Android Chrome / Edge (fără APK)',
+    chromeSteps:[
+      'Deschide https://stemcycle-regen-city.cloud.run în Chrome sau Edge.',
+      'Apasă ⋮ → „Instalează aplicația” / „Adaugă pe ecranul principal”.',
+      'Confirmă instalarea.'
+    ],
+    iosTitle:'iPhone / iPad (iOS Safari)',
+    iosSteps:[
+      'Deschide https://stemcycle-regen-city.cloud.run în Safari pe iPhone/iPad.',
+      'Apasă pictograma Partajare (↑).',
+      'Selectează „Adaugă pe ecranul principal” și apasă „Adaugă”.'
+    ],
+    iosNote:'Apple nu permite instalarea directă a fișierelor .ipa în afara App Store; prin Safari obții aplicația completă cu sigla oficială pe ecranul principal.'
+  },
+  uk:{
+    btn:'📱 Android APK & iOS',
+    title:'Встановити · Android APK & iOS',
+    sub:'Відкривай у браузері, встановлюй офіційний Android .APK (лише дозвіл INTERNET) або додавай на головний екран iPhone/iPad.',
+    safetyTitle:'eSafety та автооновлення',
+    safetyBody:'Безпечно для учнів: лише дозвіл INTERNET. Усі оновлення завантажуються автоматично без повторної інсталяції.',
+    apkTitle:'Додаток Android (.APK)',
+    apkSteps:[
+      'Натисни кнопку завантаження APK нижче на телефоні чи планшеті Android.',
+      'Відкрий завантажений .apk і дозволь встановлення з браузера за потреби.',
+      'Запускай STEMCYCLE G2B ReGen із головного екрана.'
+    ],
+    apkDownload:'Завантажити Android APK',
+    apkCheck:'Контрольна сума SHA-256',
+    chromeTitle:'Android Chrome / Edge (без APK)',
+    chromeSteps:[
+      'Відкрий https://stemcycle-regen-city.cloud.run у Chrome або Edge.',
+      'Натисни ⋮ → «Встановити додаток» або «Додати на головний екран».',
+      'Підтвердь встановлення.'
+    ],
+    iosTitle:'iPhone / iPad (iOS Safari)',
+    iosSteps:[
+      'Відкрий https://stemcycle-regen-city.cloud.run у Safari на iPhone або iPad.',
+      'Натисни значок «Поділитися» (↑).',
+      'Обери «На екран «Додому»» і натисни «Додати».'
+    ],
+    iosNote:'Apple не дозволяє пряме встановлення .ipa поза App Store; Safari додає офіційний повноекранний вебдодаток із логотипом проєкту.'
+  }
+}[language]||{};
+
+let cachedApkInfo=null;
+async function openInstallAppModal(){
+  if(!cachedApkInfo){
+    cachedApkInfo=await fetch('./api/apk-info',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  }
+  const apk=cachedApkInfo;
+  const kb=apk?.sizeBytes?Math.round(apk.sizeBytes/1024):124;
+  showWide(INSTALL_LABELS.title,
+    '<p class="rg-install-sub">'+esc(INSTALL_LABELS.sub)+'</p>'+
+    '<div class="rg-install-safety"><strong>🛡️ '+esc(INSTALL_LABELS.safetyTitle)+'</strong><p>'+esc(INSTALL_LABELS.safetyBody)+'</p></div>'+
+    '<div class="rg-install-grid">'+
+      '<div class="rg-install-card">'+
+        '<span class="rg-inst-badge green">Android .APK · v'+esc(apk?.version||'13.2.0')+'</span>'+
+        '<h4>'+esc(INSTALL_LABELS.apkTitle)+'</h4>'+
+        '<ol>'+INSTALL_LABELS.apkSteps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+
+        (apk?.available
+          ?'<a class="rg-inst-dl" href="'+esc(apk.downloadUrl)+'" download>⬇️ '+esc(INSTALL_LABELS.apkDownload)+' ('+kb+' KB)</a>'+
+           '<div class="rg-inst-hash"><strong>'+esc(INSTALL_LABELS.apkCheck)+':</strong><code>'+esc(apk.sha256)+'</code></div>'
+          :'<p class="meta">APK metadata unavailable.</p>')+
+      '</div>'+
+      '<div class="rg-install-stack">'+
+        '<div class="rg-install-card">'+
+          '<span class="rg-inst-badge blue">Android Chrome / Edge</span>'+
+          '<h4>'+esc(INSTALL_LABELS.chromeTitle)+'</h4>'+
+          '<ol>'+INSTALL_LABELS.chromeSteps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+
+        '</div>'+
+        '<div class="rg-install-card">'+
+          '<span class="rg-inst-badge rose">iPhone / iPad · iOS Safari</span>'+
+          '<h4>'+esc(INSTALL_LABELS.iosTitle)+'</h4>'+
+          '<ol>'+INSTALL_LABELS.iosSteps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+
+          '<p class="rg-inst-note">'+esc(INSTALL_LABELS.iosNote)+'</p>'+
+        '</div>'+
+      '</div>'+
+    '</div>'
+  );
+}
+if($('sidebar-install-button')){
+  $('sidebar-install-button').textContent=INSTALL_LABELS.btn;
+  $('sidebar-install-button').onclick=()=>{closeRoutesDrawer();openInstallAppModal();};
+}
+
 // Project website & beginner 3-step guide on entry screen
 function renderEntryProjectGuide(){
   const box=$('entry-project-guide');
@@ -2416,10 +2624,12 @@ function renderEntryProjectGuide(){
       '<span>'+esc(PROJECT_GUIDE_LABELS.s3)+'</span>'+
     '</div>'+
     '<div class="rg-pg-links">'+
-      '<a class="rg-pg-link" href="'+esc(PROJECT_SITE_URL)+'" target="_blank" rel="noopener noreferrer">'+esc(PROJECT_GUIDE_LABELS.portal)+'</a>'+
+      '<button type="button" id="entry-install-app-btn" class="rg-pg-link">'+esc(INSTALL_LABELS.btn)+'</button>'+
+      '<a class="rg-pg-link secondary" href="'+esc(PROJECT_SITE_URL)+'" target="_blank" rel="noopener noreferrer">'+esc(PROJECT_GUIDE_LABELS.portal)+'</a>'+
       '<a class="rg-pg-link secondary" href="'+esc(PROJECT_PADLET_URL)+'" target="_blank" rel="noopener noreferrer">'+esc(PROJECT_GUIDE_LABELS.padlet)+'</a>'+
       '<a class="rg-pg-link secondary" href="'+esc(PROJECT_RESOURCES_URL)+'" target="_blank" rel="noopener noreferrer">'+esc(PROJECT_GUIDE_LABELS.docs)+'</a>'+
     '</div>';
+  if($('entry-install-app-btn'))$('entry-install-app-btn').onclick=()=>openInstallAppModal();
 }
 renderEntryProjectGuide();
 
@@ -2439,15 +2649,17 @@ function shortSchoolName(school){
 // Shared SVG City Map renderer (used on Entry Live Map, In-World Mini Map, and Full Map dialog)
 function buildCityMapSvg({compact=false,snap,p,cls}={}){
   const sx=x=>((x+38)/76)*480+20;
-  const sy=z=>((32-z)/67)*380+20;
+  const sy=z=>((56-z)/92)*380+20;
   const routePts=metadataZones.map(z=>sx(z.hotspot[0]).toFixed(1)+','+sy(z.hotspot[2]).toFixed(1)).join(' ');
   const zoneCounts=snap?.zoneCounts||[0,0,0,0,0,0,0];
   const parkBg=
     '<rect x="0" y="0" width="520" height="420" fill="#cfe4d5" rx="10"/>'+
     '<rect x="18" y="18" width="484" height="384" fill="#dcebdd" rx="10" stroke="#b6ceb9" stroke-width="1.5"/>'+
-    '<circle cx="110" cy="110" r="56" fill="#c3dec7" opacity="0.7"/>'+
-    '<circle cx="408" cy="306" r="64" fill="#c3dec7" opacity="0.7"/>'+
-    '<rect x="'+sx(-3.5)+'" y="'+sy(30)+'" width="'+(sx(3.5)-sx(-3.5))+'" height="'+(sy(-34)-sy(30))+'" fill="#7fc1d8" rx="7"/>'+
+    '<rect x="'+sx(-33)+'" y="'+sy(55.5)+'" width="'+(sx(33)-sx(-33))+'" height="'+(sy(35.5)-sy(55.5))+'" fill="#e9e1cc" stroke="#c89c3d" stroke-width="1.6" stroke-dasharray="6 4" rx="9"/>'+
+    '<text x="'+sx(0)+'" y="'+(sy(55.5)+12)+'" text-anchor="middle" fill="#6b4e13" font-size="'+(compact?8.2:9.5)+'" font-weight="800" font-family="system-ui,sans-serif">🏗️ ECO-BUILD PARK · P1–P7 (2×)</text>'+
+    '<circle cx="110" cy="210" r="48" fill="#c3dec7" opacity="0.7"/>'+
+    '<circle cx="408" cy="316" r="54" fill="#c3dec7" opacity="0.7"/>'+
+    '<rect x="'+sx(-3.5)+'" y="'+sy(33)+'" width="'+(sx(3.5)-sx(-3.5))+'" height="'+(sy(-34)-sy(33))+'" fill="#7fc1d8" rx="7"/>'+
     '<rect x="'+sx(-35)+'" y="'+sy(3.5)+'" width="'+(sx(35)-sx(-35))+'" height="'+(sy(-3.5)-sy(3.5))+'" fill="#7fc1d8" rx="7"/>'+
     '<rect x="'+sx(-35)+'" y="'+sy(1.4)+'" width="'+(sx(35)-sx(-35))+'" height="'+(sy(-1.4)-sy(1.4))+'" fill="#a6dae9" opacity="0.55"/>';
 
@@ -4218,7 +4430,7 @@ async function load(){
       const splashStatus=$('loading-splash-status');
       if(splash)splash.hidden=false;
       if(splashStatus)splashStatus.textContent=MINIMAP_LABELS.loading;
-      const {createRegenWorld}=await import('./regen-world-engine.js?v=13.0-collab-multiplayer');
+      const {createRegenWorld}=await import('./regen-world-engine.js?v=13.3-backpark-drag');
       const p=computeProgress(state,language);
       viewer=await createRegenWorld($('world'),{
         status:text=>{
@@ -4226,6 +4438,7 @@ async function load(){
           if(splashStatus)splashStatus.textContent=text;
         },
         toast,
+        onMovePlacedObject:movePlacedObjectAction,
         mode:mode=>{
           currentWorldMode=mode;
           ['walk','tour','overview','plan'].forEach(m=>{

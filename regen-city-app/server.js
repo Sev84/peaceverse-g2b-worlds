@@ -26,7 +26,8 @@ const MIME = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.vtt': 'text/vtt; charset=utf-8',
-  '.pdf': 'application/pdf'
+  '.pdf': 'application/pdf',
+  '.apk': 'application/vnd.android.package-archive'
 };
 
 const NO_CACHE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.webmanifest']);
@@ -56,14 +57,15 @@ const VALID_MODELS = new Set([
   'water_sensor', 'eco_gazebo', 'recycle_hub', 'idea_board'
 ]);
 const VALID_ACTIVITY_TYPES = new Set(['water_lab', 'rain_garden', 'solar_hub', 'eco_expo', 'team_workshop']);
+// Dedicated open Rear Eco-Build Park plots behind the city (clear of all buildings maxZ=34.0)
 const ACTIVITY_PLOTS = [
-  { id: 'P1', x: -19, z: 14.5, r: 3.2, zoneIndex: 0, rentCost: 20, label: { en: 'Circular Water Plot', tr: 'Döngüsel Su Etkinlik Alanı', ro: 'Parcelă Apă Circulară', uk: 'Ділянка кругової води' } },
-  { id: 'P2', x: -18, z: -26, r: 3.2, zoneIndex: 1, rentCost: 20, label: { en: 'Smart Lab Plot', tr: 'Akıllı Su Lab Alanı', ro: 'Parcelă Lab Inteligent', uk: 'Ділянка розумної лаб.' } },
-  { id: 'P3', x: -7.2, z: -10.5, r: 3.2, zoneIndex: 2, rentCost: 30, label: { en: 'Central Civic Plot', tr: 'Merkez Meydan Alanı', ro: 'Parcelă Piața Centrală', uk: 'Центральна площа' } },
-  { id: 'P4', x: -14.5, z: 20.5, r: 3.2, zoneIndex: 3, rentCost: 20, label: { en: 'Circular Materials Plot', tr: 'Döngüsel Malzeme Alanı', ro: 'Parcelă Materiale', uk: 'Ділянка матеріалів' } },
-  { id: 'P5', x: 18.5, z: 12.5, r: 3.2, zoneIndex: 4, rentCost: 25, label: { en: 'Smart Irrigation Plot', tr: 'Akıllı Sulama Alanı', ro: 'Parcelă Irigare', uk: 'Ділянка зрошення' } },
-  { id: 'P6', x: 24.5, z: 10, r: 3.2, zoneIndex: 5, rentCost: 25, label: { en: 'Rain Garden Plot', tr: 'Yağmur Bahçesi Alanı', ro: 'Parcelă Grădină Ploaie', uk: 'Дощовий сад' } },
-  { id: 'P7', x: 14, z: -26.5, r: 3.2, zoneIndex: 6, rentCost: 20, label: { en: 'Regenerative Plaza Plot', tr: 'Yenileyici Şehir Alanı', ro: 'Parcelă Regenerativă', uk: 'Відновлювальна площа' } }
+  { id: 'P1', x: -24, z: 42, r: 4.2, zoneIndex: 0, rentCost: 20, label: { en: 'Circular Water Workspace', tr: 'Döngüsel Su Çalışma Alanı', ro: 'Parcelă Apă Circulară', uk: 'Ділянка кругової води' } },
+  { id: 'P2', x: -12, z: 42, r: 4.2, zoneIndex: 1, rentCost: 20, label: { en: 'Smart Lab Workspace', tr: 'Akıllı Su Lab Alanı', ro: 'Parcelă Lab Inteligent', uk: 'Ділянка розумної лаб.' } },
+  { id: 'P3', x: 0, z: 42, r: 4.2, zoneIndex: 2, rentCost: 30, label: { en: 'Central Eco-Studio Plot', tr: 'Merkez Eko-Atölye Alanı', ro: 'Parcelă Studio Central', uk: 'Центральна еко-студія' } },
+  { id: 'P4', x: 12, z: 42, r: 4.2, zoneIndex: 3, rentCost: 20, label: { en: 'Circular Materials Plot', tr: 'Döngüsel Malzeme Alanı', ro: 'Parcelă Materiale', uk: 'Ділянка матеріалів' } },
+  { id: 'P5', x: 24, z: 42, r: 4.2, zoneIndex: 4, rentCost: 25, label: { en: 'Smart Irrigation Plot', tr: 'Akıllı Sulama Alanı', ro: 'Parcelă Irigare', uk: 'Ділянка зрошення' } },
+  { id: 'P6', x: -12, z: 50.5, r: 4.2, zoneIndex: 5, rentCost: 25, label: { en: 'Rain Garden Workspace', tr: 'Yağmur Bahçesi Alanı', ro: 'Parcelă Grădină Ploaie', uk: 'Дощовий сад' } },
+  { id: 'P7', x: 12, z: 50.5, r: 4.2, zoneIndex: 6, rentCost: 20, label: { en: 'Regenerative Park Plot', tr: 'Yenileyici Park Alanı', ro: 'Parcelă Regenerativă', uk: 'Відновлювальний парк' } }
 ];
 const PLOT_BY_ID = new Map(ACTIVITY_PLOTS.map((p) => [p.id, p]));
 const PLOT_LEASE_MS = 30 * 60 * 1000;
@@ -436,7 +438,7 @@ const server = http.createServer(async (req, res) => {
     const school = VALID_SCHOOLS.has(body?.school) ? body.school : 'Guest / International Partner School';
     const x = Math.max(-38, Math.min(38, Number(body?.x) || 0));
     const y = Math.max(0, Math.min(40, Number(body?.y) || 2.12));
-    const z = Math.max(-35, Math.min(32, Number(body?.z) || -30));
+    const z = Math.max(-35, Math.min(56, Number(body?.z) || -30));
     const yaw = Number.isFinite(Number(body?.yaw)) ? Number(body.yaw) : 0;
     const score = Math.max(0, Math.min(280, Math.floor(Number(body?.score) || 0)));
     const bonusScore = Math.max(0, Math.min(5000, Math.floor(Number(body?.bonusScore) || 0)));
@@ -568,11 +570,11 @@ const server = http.createServer(async (req, res) => {
     const activeLease = plotId ? rentedPlots.get(plotId) : null;
     const isDouble = Boolean(activeLease);
     let x = Math.max(-36, Math.min(36, Number(body?.x) || 0));
-    let z = Math.max(-33, Math.min(30, Number(body?.z) || -18));
+    let z = Math.max(-33, Math.min(55, Number(body?.z) || 42));
     if (plot) {
       const countInPlot = placedObjects.filter((o) => o.plotId === plotId).length;
-      const angle = (countInPlot * 1.18) % (Math.PI * 2);
-      const radius = countInPlot === 0 ? 0.65 : 1.75;
+      const angle = (countInPlot * 1.25) % (Math.PI * 2);
+      const radius = countInPlot === 0 ? 0.55 : Math.min(plot.r - 0.85, 2.15 + (countInPlot % 2) * 0.85);
       x = plot.x + Math.cos(angle) * radius;
       z = plot.z + Math.sin(angle) * radius;
     }
@@ -623,6 +625,45 @@ const server = http.createServer(async (req, res) => {
     const pointsAwarded = isDouble ? 30 : 15;
     broadcastCollab('objects', { objects: publicObjects(), latest: pubObj, ts: now });
     sendJson(res, 200, { ok: true, object: pubObj, pointsAwarded, doubleAwarded: isDouble });
+    return;
+  }
+
+  if (pathname === '/api/collab/build/move' && method === 'POST') {
+    if (!checkRate(clientIp)) { sendJson(res, 429, { error: 'rate_limited' }); return; }
+    let body;
+    try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad_request' }); return; }
+    const sid = String(body?.sid || '');
+    const id = String(body?.id || '');
+    if (!SID_RE.test(sid) || !id) { sendJson(res, 400, { error: 'invalid_request' }); return; }
+    const ownerHash = publicPeerId(sid);
+    const obj = placedObjects.find((o) => o.id === id);
+    if (!obj) { sendJson(res, 404, { error: 'not_found' }); return; }
+    const plot = obj.plotId ? PLOT_BY_ID.get(obj.plotId) : null;
+    const lease = obj.plotId ? rentedPlots.get(obj.plotId) : null;
+    const canMove = obj.ownerSidHash === ownerHash || (lease && lease.ownerSidHash === ownerHash);
+    if (!canMove) { sendJson(res, 403, { error: 'not_owner' }); return; }
+    let nx = Number(body?.x);
+    let nz = Number(body?.z);
+    if (!Number.isFinite(nx) || !Number.isFinite(nz)) { sendJson(res, 400, { error: 'invalid_coords' }); return; }
+    if (plot) {
+      const dx = nx - plot.x;
+      const dz = nz - plot.z;
+      const maxR = Math.max(0.8, plot.r - 0.55);
+      const dist = Math.hypot(dx, dz);
+      if (dist > maxR && dist > 1e-5) {
+        nx = plot.x + (dx / dist) * maxR;
+        nz = plot.z + (dz / dist) * maxR;
+      }
+    } else {
+      nx = Math.max(-36, Math.min(36, nx));
+      nz = Math.max(-33, Math.min(55, nz));
+    }
+    obj.x = Number(nx.toFixed(2));
+    obj.z = Number(nz.toFixed(2));
+    obj.updatedAt = Date.now();
+    const { ownerSidHash, ...pubObj } = obj;
+    broadcastCollab('object_moved', { object: pubObj, objects: publicObjects(), ts: obj.updatedAt });
+    sendJson(res, 200, { ok: true, object: pubObj });
     return;
   }
 
@@ -848,6 +889,23 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (pathname === '/api/apk-info') {
+    const infoPath = path.join(PUBLIC_DIR, 'downloads', 'apk-info.json');
+    try {
+      const data = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+      const payload = { available: true, ...data, downloadUrl: `/downloads/${data.filename}` };
+      if (method === 'HEAD') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.end();
+      } else {
+        sendJson(res, 200, payload);
+      }
+    } catch {
+      sendJson(res, 200, { available: false, permissions: ['INTERNET'] });
+    }
+    return;
+  }
+
   if (pathname === '/firebase-applet-config.json') {
     const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
     try {
@@ -900,11 +958,16 @@ const server = http.createServer(async (req, res) => {
   const cacheControl =
     base === 'sw.js' || NO_CACHE_EXTS.has(ext)
       ? 'no-cache'
-      : 'public, max-age=86400';
+      : ext === '.apk'
+        ? 'public, max-age=3600'
+        : 'public, max-age=86400';
 
   res.setHeader('Content-Type', contentType);
   res.setHeader('Cache-Control', cacheControl);
   res.setHeader('Accept-Ranges', 'bytes');
+  if (ext === '.apk') {
+    res.setHeader('Content-Disposition', `attachment; filename="${path.basename(resolved)}"`);
+  }
 
   const rangeHeader = req.headers.range;
   if (rangeHeader && /^bytes=\d*-\d*$/.test(rangeHeader)) {
