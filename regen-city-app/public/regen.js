@@ -1067,6 +1067,7 @@ function updateOnlinePills(){
   if(scb)scb.textContent='🏆 '+LIVE_LABELS.rankBtn+' & '+LIVE_LABELS.colVisits;
   renderEntryLiveMap();
   renderWorldLiveTelemetry(false);
+  renderWorldLiveMinimap();
 }
 
 async function fetchLiveStats(){
@@ -1260,6 +1261,18 @@ function renderLangButtons(container){
 
 renderLangButtons($('lang-pills'));
 renderLangButtons($('entry-lang-pills'));
+renderLangButtons($('sidebar-lang-pills'));
+
+const MINIMAP_LABELS={
+  en:{title:'My Plan Position',miniPill:'🗺 My Spot',planBtn:'📐 Plan',overviewBtn:'Overview',walkBtn:'🚶 Walk',walkShort:'Walk',tourShort:'Auto tour',zoomHint:'Wheel / 2-finger pinch to zoom',ovTitle:'Overview',planTitle:'Plan View',loading:'Loading 3D city…'},
+  tr:{title:'Planda Konumum',miniPill:'🗺 Konumum',planBtn:'📐 Plan',overviewBtn:'Genel',walkBtn:'🚶 Yürü',walkShort:'Yürü',tourShort:'Oto tur',zoomHint:'Tekerlek / 2 parmakla büyüt-küçült',ovTitle:'Genel Görünüm',planTitle:'Plan Modu',loading:'3B şehir yükleniyor…'},
+  ro:{title:'Poziția pe Plan',miniPill:'🗺 Poziția mea',planBtn:'📐 Plan',overviewBtn:'General',walkBtn:'🚶 Mergi',walkShort:'Mergi',tourShort:'Tur auto',zoomHint:'Rotiță / 2 degete pentru zoom',ovTitle:'Vedere generală',planTitle:'Mod Plan',loading:'Se încarcă orașul 3D…'},
+  uk:{title:'Моя позиція на плані',miniPill:'🗺 Де я',planBtn:'📐 План',overviewBtn:'Огляд',walkBtn:'🚶 Йти',walkShort:'Йти',tourShort:'Автотур',zoomHint:'Колесо / 2 пальці — масштаб',ovTitle:'Загальний огляд',planTitle:'Режим плану',loading:'Завантаження 3D-міста…'}
+}[language]||{};
+let worldMinimapCollapsed=false;
+let lastMinimapRedrawAt=0;
+let lastMinimapSig='';
+let currentWorldMode='walk';
 
 // Narrated in-game tutorial video card (English narration, selected-language subtitles)
 function buildVideoTracksHtml(){
@@ -1507,7 +1520,11 @@ function buildCityMapSvg({compact=false,snap,p,cls}={}){
   }).join('');
 
   const px=sx(playerPose.x),py=sy(playerPose.z);
+  const yawDeg=((Number(playerPose.yaw)||0)*180/Math.PI).toFixed(1);
   const playerSvg='<g>'+
+    '<g transform="translate('+px.toFixed(1)+','+py.toFixed(1)+') rotate('+yawDeg+')">'+
+      '<polygon points="0,0 -13,-30 13,-30" fill="rgba(255,112,67,0.42)" stroke="#ff7043" stroke-width="1.2"/>'+
+    '</g>'+
     '<circle class="rg-map-pulse" cx="'+px+'" cy="'+py+'" r="11" fill="none" stroke="#ff7043" stroke-width="2.8"/>'+
     '<circle cx="'+px+'" cy="'+py+'" r="'+(compact?9:10)+'" fill="#ff7043" stroke="#ffffff" stroke-width="2.5"/>'+
     '<text x="'+px+'" y="'+(py-(compact?13:14))+'" text-anchor="middle" fill="#8f2d0f" font-size="'+(compact?11:10)+'" font-weight="800">'+esc(ui.mapYou)+'</text>'+
@@ -1637,32 +1654,115 @@ function renderWorldLiveTelemetry(allowFlash=true){
       '<div class="rg-fp-bar"><i style="width:'+fp.carbonPct+'%;background:linear-gradient(90deg,#4fd992,#e5c67e)"></i></div>'+
       '<div class="rg-wt-row-sub"><span>'+esc(LIVE_MAP_LABELS.youShare)+': '+fmtNum(fp.localCarbonKg,2)+' kg</span><span>+'+fmtNum(fp.rateCarbonKgPerHr,2)+' kg/h</span></div>'+
     '</div>'+
-    '<div class="rg-wt-mini-map" id="wt-mini-map" title="'+esc(LIVE_MAP_LABELS.fullMap)+'">'+buildCityMapSvg({compact:true,snap,p,cls})+'</div>'+
     '<div class="rg-model-note">ℹ '+esc(LIVE_MAP_LABELS.modelNote)+'</div>';
 
   $('wt-toggle-btn').onclick=()=>{worldTelemetryCollapsed=true;renderWorldLiveTelemetry(false)};
   $('wt-map-btn').onclick=()=>openMap();
-  $('wt-mini-map').onclick=()=>openMap();
 }
 
-// Localize always-visible 4-way+Turn console pad labels
+function nearestZoneInfo(){
+  let bestIdx=0,bestDist=Infinity;
+  metadataZones.forEach((z,i)=>{
+    const d=Math.hypot((z.hotspot?.[0]||0)-playerPose.x,(z.hotspot?.[2]||0)-playerPose.z);
+    if(d<bestDist){bestDist=d;bestIdx=i;}
+  });
+  return {idx:bestIdx,dist:Math.round(bestDist),title:topics[bestIdx]?.title||('Zone '+String(bestIdx+1).padStart(2,'0'))};
+}
+
+function updateOverviewBrandBadge(mode){
+  const badge=$('overview-brand-badge');
+  if(!badge)return;
+  const show=mode==='overview'||mode==='plan';
+  badge.hidden=!show;
+  if(!show)return;
+  const modeEl=$('ov-badge-mode');
+  if(modeEl)modeEl.textContent=mode==='plan'?MINIMAP_LABELS.planTitle:MINIMAP_LABELS.ovTitle;
+  const btn=$('ov-return-walk');
+  if(btn){
+    btn.textContent=MINIMAP_LABELS.walkBtn;
+    btn.onclick=()=>viewer?.setMode('walk');
+  }
+}
+
+function renderWorldLiveMinimap(force=false){
+  const el=$('world-live-minimap');
+  if(!el||el.hidden)return;
+  const snap=buildCommunitySnapshot();
+  const p=computeProgress(state,language);
+  const cls=getActiveClassSettings();
+  const sig=[
+    worldMinimapCollapsed?1:0,
+    currentWorldMode,
+    Math.round(playerPose.x*2),
+    Math.round(playerPose.z*2),
+    Math.round((Number(playerPose.yaw)||0)*18),
+    activeStepIndex,
+    p.completedZones,
+    (snap.zoneCounts||[]).join(','),
+    cls?.activeZoneIndex??-1
+  ].join('|');
+  if(!force&&sig===lastMinimapSig)return;
+  lastMinimapSig=sig;
+  const nz=nearestZoneInfo();
+  const isPlan=currentWorldMode==='plan'||currentWorldMode==='overview';
+
+  el.classList.toggle('collapsed',worldMinimapCollapsed);
+  if(worldMinimapCollapsed){
+    el.innerHTML=
+      '<div class="rg-mm-compact">'+
+        '<button type="button" class="rg-mm-expand" id="mm-toggle-btn">'+esc(MINIMAP_LABELS.miniPill)+' · '+String(nz.idx+1).padStart(2,'0')+' ('+nz.dist+'m) ▴</button>'+
+        '<button type="button" class="rg-mm-btn'+(isPlan?' active':'')+'" id="mm-plan-btn">'+esc(isPlan?MINIMAP_LABELS.walkBtn:MINIMAP_LABELS.planBtn)+'</button>'+
+      '</div>';
+    $('mm-toggle-btn').onclick=()=>{worldMinimapCollapsed=false;renderWorldLiveMinimap(true)};
+    $('mm-plan-btn').onclick=()=>viewer?.togglePlanMode?.();
+    return;
+  }
+
+  el.innerHTML=
+    '<div class="rg-mm-head">'+
+      '<span class="rg-mm-title">📍 '+esc(MINIMAP_LABELS.title)+'</span>'+
+      '<div class="rg-mm-actions">'+
+        '<button type="button" class="rg-mm-btn'+(isPlan?' active':'')+'" id="mm-plan-btn">'+esc(isPlan?MINIMAP_LABELS.walkBtn:MINIMAP_LABELS.planBtn)+'</button>'+
+        '<button type="button" class="rg-mm-btn" id="mm-full-btn" aria-label="'+esc(LIVE_MAP_LABELS.fullMap)+'" title="'+esc(LIVE_MAP_LABELS.fullMap)+'">⛶</button>'+
+        '<button type="button" class="rg-mm-btn" id="mm-toggle-btn" aria-label="Collapse">▾</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="rg-mm-svg-wrap">'+buildCityMapSvg({compact:true,snap,p,cls})+'</div>'+
+    '<div class="rg-mm-foot">'+
+      '<span class="rg-mm-zone">'+String(nz.idx+1).padStart(2,'0')+' · '+esc(nz.title)+' · <b>'+nz.dist+'m</b></span>'+
+      '<small>'+esc(MINIMAP_LABELS.zoomHint)+'</small>'+
+    '</div>';
+
+  $('mm-toggle-btn').onclick=()=>{worldMinimapCollapsed=true;renderWorldLiveMinimap(true)};
+  $('mm-full-btn').onclick=()=>openMap();
+  $('mm-plan-btn').onclick=()=>viewer?.togglePlanMode?.();
+  el.querySelectorAll('[data-map-pin]').forEach(pin=>{
+    pin.onclick=()=>{
+      const idx=Number(pin.dataset.mapPin);
+      sendLiveHeartbeat();
+      goStep(idx,false);
+    };
+  });
+}
+
+// Localize always-visible 4-way+Turn console pad labels (full on desktop, compact keycap on small screens)
 function localizeConsolePad(){
   const labels={
-    turnLeft:['↺','Q · '+LIVE_LABELS.cmdTurnL],
-    forward:['↑','W · '+LIVE_LABELS.cmdFwd],
-    turnRight:['↻','R · '+LIVE_LABELS.cmdTurnR],
-    left:['←','A · '+LIVE_LABELS.cmdLeft],
-    back:['↓','S · '+LIVE_LABELS.cmdBack],
-    right:['→','D · '+LIVE_LABELS.cmdRight]
+    turnLeft:['↺','Q','Q · '+LIVE_LABELS.cmdTurnL],
+    forward:['↑','W','W · '+LIVE_LABELS.cmdFwd],
+    turnRight:['↻','R','R · '+LIVE_LABELS.cmdTurnR],
+    left:['←','A','A · '+LIVE_LABELS.cmdLeft],
+    back:['↓','S','S · '+LIVE_LABELS.cmdBack],
+    right:['→','D','D · '+LIVE_LABELS.cmdRight]
   };
   document.querySelectorAll('#joystick [data-move]').forEach(btn=>{
-    const pair=labels[btn.dataset.move];
-    if(pair){
-      btn.innerHTML='<b>'+pair[0]+'</b><small>'+esc(pair[1])+'</small>';
-      btn.setAttribute('aria-label',pair[1]);
+    const triple=labels[btn.dataset.move];
+    if(triple){
+      btn.innerHTML='<b>'+triple[0]+'</b><small class="rg-pad-lbl-full">'+esc(triple[2])+'</small><small class="rg-pad-lbl-short">'+esc(triple[1])+'</small>';
+      btn.setAttribute('aria-label',triple[2]);
     }
   });
-  if($('console-hint'))$('console-hint').textContent=LIVE_LABELS.cmdMouseHint;
+  if($('console-hint'))$('console-hint').textContent=LIVE_LABELS.cmdMouseHint+' · '+MINIMAP_LABELS.zoomHint;
 }
 localizeConsolePad();
 
@@ -1679,6 +1779,12 @@ $('sidebar-studio-button').textContent='📸 '+LIVE_LABELS.studioBtn;
 const TOPO_LAB_LABEL={en:'🏔 Contour & Rain Lab ↗',tr:'🏔 İzohips & Yağmur Labı ↗',ro:'🏔 Lab Izohipse & Ploaie ↗',uk:'🏔 Лаб. ізогіпс і дощу ↗'}[language]||'🏔 Contour & Rain Lab ↗';
 if($('sidebar-topo-link')){$('sidebar-topo-link').textContent=TOPO_LAB_LABEL;$('sidebar-topo-link').href='./topo-lab.html?lang='+language;}
 $('capture-btn').textContent='📸 '+LIVE_LABELS.captureBtn;
+if($('walk-mode'))$('walk-mode').textContent=MINIMAP_LABELS.walkShort;
+if($('tour-mode'))$('tour-mode').textContent=MINIMAP_LABELS.tourShort;
+if($('overview-mode'))$('overview-mode').textContent=MINIMAP_LABELS.overviewBtn;
+if($('plan-mode'))$('plan-mode').textContent=MINIMAP_LABELS.planBtn;
+if($('loading-splash-status'))$('loading-splash-status').textContent=MINIMAP_LABELS.loading;
+if($('ov-return-walk'))$('ov-return-walk').textContent=MINIMAP_LABELS.walkBtn;
 $('map-button').textContent='🗺 '+ui.mapBtn;
 $('padlet-hub-button').textContent='▣ '+ui.padletBtn;
 $('digital-gallery-button').textContent='▣ '+ui.exhibitionBtn;
@@ -1984,6 +2090,7 @@ function updateProgressUI(){
   updateWayfinder();
   renderEntryLiveMap();
   renderWorldLiveTelemetry(true);
+  renderWorldLiveMinimap();
 }
 
 async function goStep(idx,openMission=false){
@@ -2958,15 +3065,28 @@ async function load(){
       const tv=$('entry-tutorial-video');
       if(tv){tv.pause();tv.muted=true;}
       const eb=$('enter');if(eb)eb.disabled=true;
-      const {createRegenWorld}=await import('./regen-world-engine.js?v=8.0-cobble-glow-nature');
+      const splash=$('loading-splash');
+      const splashStatus=$('loading-splash-status');
+      if(splash)splash.hidden=false;
+      if(splashStatus)splashStatus.textContent=MINIMAP_LABELS.loading;
+      const {createRegenWorld}=await import('./regen-world-engine.js?v=11.0-zoom-plan');
       const p=computeProgress(state,language);
       viewer=await createRegenWorld($('world'),{
-        status:text=>$('load-status').textContent=text,
+        status:text=>{
+          $('load-status').textContent=text;
+          if(splashStatus)splashStatus.textContent=text;
+        },
         toast,
         mode:mode=>{
-          ['walk','tour','overview'].forEach(m=>$(m+'-mode').classList.toggle('active',mode===m));
+          currentWorldMode=mode;
+          ['walk','tour','overview','plan'].forEach(m=>{
+            const b=$(m+'-mode');
+            if(b)b.classList.toggle('active',mode===m);
+          });
           $('crosshair').hidden=mode!=='walk';
           if(mode==='walk')$('location').textContent=c.name;
+          updateOverviewBrandBadge(mode);
+          renderWorldLiveMinimap(true);
         },
         activate:a=>{
           if(a.kind==='digital-padlet')openPadletHub('dec2026');
@@ -2985,6 +3105,10 @@ async function load(){
           playerPose=pose;
           updateWayfinder();
           const now=performance.now();
+          if(now-lastMinimapRedrawAt>160){
+            lastMinimapRedrawAt=now;
+            renderWorldLiveMinimap();
+          }
           if(now-lastPoseRedrawAt>900){
             lastPoseRedrawAt=now;
             renderWorldLiveTelemetry(false);
@@ -2995,6 +3119,8 @@ async function load(){
           $('joystick').hidden=Boolean(active);
           $('route-stepper').hidden=Boolean(active);
           const wt=$('world-live-telemetry');if(wt)wt.hidden=Boolean(active);
+          const mm=$('world-live-minimap');if(mm)mm.hidden=Boolean(active);
+          if(active){const ov=$('overview-brand-badge');if(ov)ov.hidden=true;}
         }
       },{
         modelURL:'./assets/regen-world.glb',
@@ -3006,14 +3132,25 @@ async function load(){
         tapHint:ui.mapOpenTask,
         digitalGallery:await gallery.ready
       });
+      if(splash)splash.hidden=true;
+      document.body.classList.add('in-3d');
+      $('routes')?.classList.remove('open');
       $('welcome').hidden=true;
       $('world-poster').hidden=true;
+      window.scrollTo(0,0);
+      const appUi=$('app-ui');if(appUi)appUi.scrollTop=0;
       $('controls').hidden=false;
       $('location').hidden=false;
       $('wayfinder').hidden=false;
       $('route-stepper').hidden=false;
       $('crosshair').hidden=false;
       $('joystick').hidden=false;
+      const mm=$('world-live-minimap');
+      if(mm){
+        worldMinimapCollapsed=false;
+        mm.hidden=false;
+        renderWorldLiveMinimap();
+      }
       const wt=$('world-live-telemetry');
       if(wt){
         worldTelemetryCollapsed=window.innerWidth<=920;
@@ -3025,6 +3162,7 @@ async function load(){
       viewer.setActiveZone?.(activeStepIndex,p.completedSet);
       renderRouteStepper();
       updateWayfinder();
+      updateOverviewBrandBadge(currentWorldMode);
       sendLiveHeartbeat();
       tryAutoPlayAmbient();
       toast(ui.controlsHint);
@@ -3036,6 +3174,7 @@ async function load(){
       console.warn(e.message);
       return null;
     }finally{
+      const splash=$('loading-splash');if(splash)splash.hidden=true;
       loading=null;
     }
   })();
@@ -3043,7 +3182,13 @@ async function load(){
 }
 
 $('interact').onclick=()=>viewer?.interact();
-for(const mode of ['walk','tour','overview'])$(mode+'-mode').onclick=()=>viewer?.setMode(mode);
+for(const mode of ['walk','tour','overview','plan']){
+  const mb=$(mode+'-mode');
+  if(mb)mb.onclick=()=>viewer?.setMode(mode);
+}
+if($('zoom-in-btn'))$('zoom-in-btn').onclick=()=>viewer?.zoomBy?.(1);
+if($('zoom-out-btn'))$('zoom-out-btn').onclick=()=>viewer?.zoomBy?.(-1);
+if($('ov-return-walk'))$('ov-return-walk').onclick=()=>viewer?.setMode('walk');
 document.querySelectorAll('[data-move]').forEach(b=>{
   b.onpointerdown=e=>{
     e.preventDefault();

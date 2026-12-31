@@ -15,6 +15,7 @@ export async function createRegenWorld(host,callbacks,config={}){
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;
  renderer.toneMappingExposure=1.12;
+ renderer.domElement.style.touchAction='none';
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.shadowMap.autoUpdate=false;
@@ -245,9 +246,15 @@ export async function createRegenWorld(host,callbacks,config={}){
  const orbit=new OrbitControls(camera,renderer.domElement);
  orbit.enabled=false;
  orbit.enableDamping=true;
- orbit.maxDistance=160;
- orbit.minDistance=6;
+ orbit.enableZoom=true;
+ orbit.enablePan=true;
+ orbit.zoomSpeed=1.15;
+ orbit.maxDistance=145;
+ orbit.minDistance=8;
+ orbit.minPolarAngle=0.05;
  orbit.maxPolarAngle=Math.PI*.48;
+ let lastWalkPose=null;
+ let walkZoomOutAccum=0;
 
  const loader=new GLTFLoader();
  const gltf=await loader.loadAsync(
@@ -452,13 +459,31 @@ export async function createRegenWorld(host,callbacks,config={}){
   euler.setFromQuaternion(camera.quaternion,'YXZ');
  }
 
+ function saveWalkPose(){
+  const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  lastWalkPose={
+   x:camera.position.x,
+   y:camera.position.y,
+   z:camera.position.z,
+   eulerY:euler.y,
+   pitch:euler.x,
+   headingYaw:Math.atan2(fwd.x,fwd.z)
+  };
+ }
+
  function walkTo(x,z){
   if(session||paused)return;
   const tx=THREE.MathUtils.clamp(x,-39,39);
   const tz=THREE.MathUtils.clamp(z,-35,33);
-  if(mode==='tour'||mode==='overview'){
+  if(mode==='tour'||mode==='overview'||mode==='plan'){
    mode='walk';
    orbit.enabled=false;
+   camera.fov=68;camera.updateProjectionMatrix();
+   if(lastWalkPose){
+    camera.position.set(lastWalkPose.x,lastWalkPose.y,lastWalkPose.z);
+    euler.set(lastWalkPose.pitch,lastWalkPose.eulerY,0,'YXZ');
+    camera.quaternion.setFromEuler(euler);
+   }
    callbacks.mode?.(mode);
   }
   walkTarget={x:tx,z:tz};
@@ -469,9 +494,15 @@ export async function createRegenWorld(host,callbacks,config={}){
  function nudgeMove(dir){
   if(session||paused)return;
   walkTarget=null;
-  if(mode==='tour'||mode==='overview'){
+  if(mode==='tour'||mode==='overview'||mode==='plan'){
    mode='walk';
    orbit.enabled=false;
+   camera.fov=68;camera.updateProjectionMatrix();
+   if(lastWalkPose){
+    camera.position.set(lastWalkPose.x,lastWalkPose.y,lastWalkPose.z);
+    euler.set(lastWalkPose.pitch,lastWalkPose.eulerY,0,'YXZ');
+    camera.quaternion.setFromEuler(euler);
+   }
    callbacks.mode?.(mode);
   }
   if(dir==='turnLeft'){
@@ -502,20 +533,73 @@ export async function createRegenWorld(host,callbacks,config={}){
 
  function setMode(v){
   if(session)return;
+  if(mode==='walk'&&(v==='overview'||v==='plan'||v==='tour'))saveWalkPose();
   walkTarget=null;
+  walkZoomOutAccum=0;
   mode=v;
-  orbit.enabled=v==='overview';
-  if(v==='walk')look(meta.spawn.position,meta.spawn.target);
+  orbit.enabled=(v==='overview'||v==='plan');
+  if(v==='walk'){
+   camera.fov=68;camera.updateProjectionMatrix();
+   if(lastWalkPose){
+    camera.position.set(lastWalkPose.x,lastWalkPose.y,lastWalkPose.z);
+    euler.set(lastWalkPose.pitch,lastWalkPose.eulerY,0,'YXZ');
+    camera.quaternion.setFromEuler(euler);
+   }else{
+    look(meta.spawn.position,meta.spawn.target);
+   }
+  }
   if(v==='overview'){
+   camera.fov=62;camera.updateProjectionMatrix();
    look(meta.overview.position,meta.overview.target);
    orbit.target.set(0,2,0);
    orbit.update();
   }
+  if(v==='plan'){
+   camera.fov=55;camera.updateProjectionMatrix();
+   const cx=THREE.MathUtils.clamp(lastWalkPose?.x??camera.position.x,-22,22);
+   const cz=THREE.MathUtils.clamp(lastWalkPose?.z??camera.position.z,-22,22);
+   camera.position.set(cx,76,cz-7.5);
+   orbit.target.set(cx,0,cz);
+   camera.lookAt(cx,0,cz);
+   orbit.update();
+  }
   if(v==='tour'){
+   camera.fov=68;camera.updateProjectionMatrix();
    tourStart=performance.now();
    document.exitPointerLock?.();
   }
+  emitPose();
   callbacks.mode?.(v);
+ }
+
+ function zoomBy(dir){
+  if(session||paused)return;
+  if(mode==='walk'){
+   const nextFov=THREE.MathUtils.clamp(camera.fov-(dir>0?7:-7),30,82);
+   if(dir<0&&camera.fov>=80){
+    setMode('plan');
+    return;
+   }
+   camera.fov=nextFov;
+   camera.updateProjectionMatrix();
+   return;
+  }
+  if(mode==='overview'||mode==='plan'){
+   const offset=camera.position.clone().sub(orbit.target);
+   const curDist=offset.length();
+   const nextDist=THREE.MathUtils.clamp(curDist*(dir>0?0.78:1.25),8,140);
+   if(dir>0&&nextDist<=9.6){
+    setMode('walk');
+    return;
+   }
+   offset.setLength(nextDist);
+   camera.position.copy(orbit.target).add(offset);
+   orbit.update();
+  }
+ }
+
+ function togglePlanMode(){
+  setMode(mode==='plan'||mode==='overview'?'walk':'plan');
  }
 
  function goto(index){
@@ -530,7 +614,9 @@ export async function createRegenWorld(host,callbacks,config={}){
   }
   mode='walk';
   orbit.enabled=false;
+  camera.fov=68;camera.updateProjectionMatrix();
   look(loc.entry,loc.lookAt);
+  saveWalkPose();
   callbacks.mode?.(mode);
   const num=String(index+1).padStart(2,'0');
   callbacks.location?.(num+' · '+(config.topics?.[index]?.title||loc.subtitle));
@@ -992,9 +1078,11 @@ export async function createRegenWorld(host,callbacks,config={}){
 
  function emitPose(){
   if(session||!callbacks.pose)return;
-  const px=camera.position.x,pz=camera.position.z;
+  const useSaved=(mode==='overview'||mode==='plan')&&Boolean(lastWalkPose);
+  const px=useSaved?lastWalkPose.x:camera.position.x;
+  const pz=useSaved?lastWalkPose.z:camera.position.z;
   const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
-  const yaw=Math.atan2(fwd.x,fwd.z);
+  const yaw=useSaved?lastWalkPose.headingYaw:Math.atan2(fwd.x,fwd.z);
   let nearestIndex=0,nearestDistance=Infinity;
   meta.galleries.forEach((g,i)=>{
    const d=Math.hypot(px-g.hotspot[0],pz-g.hotspot[2]);
@@ -1009,14 +1097,63 @@ export async function createRegenWorld(host,callbacks,config={}){
  function interact(){if(nearest)activate(nearest.userData.action)}
 
  let dragging=false,lastX=0,lastY=0,moved=0;
+ const activePointers=new Map();
+ let pinchDist=0,pinchOutAccum=0;
+ const getPinchDist=()=>{
+  const pts=Array.from(activePointers.values());
+  if(pts.length<2)return 0;
+  return Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+ };
+
  renderer.domElement.addEventListener('pointerdown',e=>{
-  if(mode!=='walk'||paused||session)return;
+  if(paused||session)return;
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(activePointers.size>=2){
+   dragging=false;
+   moved=999;
+   pinchDist=getPinchDist();
+   pinchOutAccum=0;
+   return;
+  }
+  if(mode!=='walk')return;
   dragging=true;lastX=e.clientX;lastY=e.clientY;moved=0;
-  renderer.domElement.setPointerCapture(e.pointerId);
+  try{renderer.domElement.setPointerCapture(e.pointerId)}catch{}
  });
  let lastHoverCheck=0;
  renderer.domElement.addEventListener('pointermove',e=>{
-  if(mode!=='walk'||paused||session)return;
+  if(activePointers.has(e.pointerId))activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(paused||session)return;
+  if(activePointers.size===2&&mode==='walk'){
+   const dist=getPinchDist();
+   if(pinchDist>0&&dist>0){
+    const delta=pinchDist-dist;
+    camera.fov=THREE.MathUtils.clamp(camera.fov+delta*0.18,30,82);
+    camera.updateProjectionMatrix();
+    if(delta>0&&camera.fov>=81.5){
+     pinchOutAccum+=delta;
+     if(pinchOutAccum>28){
+      pinchOutAccum=0;
+      pinchDist=0;
+      setMode('plan');
+      return;
+     }
+    }else if(delta<0){
+     pinchOutAccum=0;
+    }
+   }
+   pinchDist=dist;
+   return;
+  }else if(activePointers.size===2&&(mode==='overview'||mode==='plan')){
+   const dist=getPinchDist();
+   if(pinchDist>0&&dist>pinchDist+4&&camera.position.distanceTo(orbit.target)<=9.6){
+    pinchDist=0;
+    setMode('walk');
+    return;
+   }
+   pinchDist=dist;
+   return;
+  }
+  if(mode!=='walk')return;
   const locked=document.pointerLockElement===renderer.domElement;
   if(!dragging&&!locked){
    const now=performance.now();
@@ -1039,8 +1176,10 @@ export async function createRegenWorld(host,callbacks,config={}){
   camera.quaternion.setFromEuler(euler);
  });
  renderer.domElement.addEventListener('pointerup',e=>{
+  activePointers.delete(e.pointerId);
+  if(activePointers.size<2){pinchDist=0;pinchOutAccum=0;}
   const wasDragging=dragging;dragging=false;
-  if(wasDragging&&moved<6&&!paused&&!session){
+  if(mode==='walk'&&wasDragging&&moved<6&&!paused&&!session){
    const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);
    ray.setFromCamera(ndc,camera);
    const hit=ray.intersectObjects(targets,false).find(h=>{
@@ -1056,13 +1195,42 @@ export async function createRegenWorld(host,callbacks,config={}){
    }
   }
  });
- renderer.domElement.addEventListener('pointercancel',()=>dragging=false);
+ renderer.domElement.addEventListener('pointercancel',e=>{
+  activePointers.delete(e.pointerId);
+  if(activePointers.size<2){pinchDist=0;pinchOutAccum=0;}
+  dragging=false;
+ });
+
+ renderer.domElement.addEventListener('wheel',e=>{
+  if(paused||session)return;
+  if(mode==='walk'){
+   e.preventDefault();
+   camera.fov=THREE.MathUtils.clamp(camera.fov+e.deltaY*0.045,30,82);
+   camera.updateProjectionMatrix();
+   if(e.deltaY>0&&camera.fov>=81.5){
+    walkZoomOutAccum+=e.deltaY;
+    if(walkZoomOutAccum>180){
+     walkZoomOutAccum=0;
+     setMode('plan');
+    }
+   }else if(e.deltaY<0){
+    walkZoomOutAccum=0;
+   }
+  }else if(mode==='overview'||mode==='plan'){
+   const dist=camera.position.distanceTo(orbit.target);
+   if(dist<=9.2&&e.deltaY<0){
+    e.preventDefault();
+    setMode('walk');
+   }
+  }
+ },{passive:false});
 
  const keyMap={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyQ:'turnLeft',KeyR:'turnRight'};
  window.addEventListener('keydown',e=>{
   if(paused||session||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
   if(keyMap[e.code]){e.preventDefault();keys[keyMap[e.code]]=true}
   if(e.code==='KeyE')interact();
+  if(e.code==='KeyP'){e.preventDefault();togglePlanMode();}
  });
  window.addEventListener('keyup',e=>{if(keyMap[e.code])keys[keyMap[e.code]]=false});
  window.addEventListener('blur',()=>Object.keys(keys).forEach(k=>keys[k]=false));
@@ -1318,7 +1486,7 @@ export async function createRegenWorld(host,callbacks,config={}){
      setMode('walk');
      callbacks.toast?.(L('Tur tamamlandı. Şimdi kendiniz keşfedebilirsiniz.'));
     }
-   }else if(mode==='overview'){
+   }else if(mode==='overview'||mode==='plan'){
     orbit.update();
    }
    if(now-lastNear>180){nearestAction();lastNear=now}
@@ -1342,10 +1510,11 @@ export async function createRegenWorld(host,callbacks,config={}){
  });
 
  look(meta.spawn.position,meta.spawn.target);
+ saveWalkPose();
  emitPose();
 
  return {
-  support,meta,setMode,goto,walkTo,nudgeMove,interact,setPaused,setCompletedZones,setActiveZone,captureFrame,
+  support,meta,setMode,togglePlanMode,zoomBy,goto,walkTo,nudgeMove,interact,setPaused,setCompletedZones,setActiveZone,captureFrame,
   startXR,endXR:()=>xrController.end(),isXR:()=>xrMode==='immersive-vr',
   showXRPanel,clearXRPanel,
   setMove:(key,value)=>keys[key]=value,

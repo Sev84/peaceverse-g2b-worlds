@@ -2,16 +2,37 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#133d35">
+  <meta name="description" content="STEMCYCLE G2B ReGen 3D Synthesis Cities — Explore 7 water &amp; green-to-blue districts, live city plan map, and transformed water &amp; carbon impact.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="STEMCYCLE G2B ReGen">
+  <meta property="og:title" content="STEMCYCLE G2B ReGen · 3D Synthesis Cities">
+  <meta property="og:description" content="Explore 7 interactive water &amp; green-to-blue districts, live city plan map, and transformed water &amp; carbon footprint.">
+  <meta property="og:url" content="https://stemcycle-regen-city.cloud.run/">
+  <meta property="og:image" content="https://stemcycle-regen-city.cloud.run/assets/og-preview.jpg">
+  <meta property="og:image:secure_url" content="https://stemcycle-regen-city.cloud.run/assets/og-preview.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="STEMCYCLE G2B ReGen Selected Logo, Poster &amp; 3D City">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="STEMCYCLE G2B ReGen · 3D Synthesis Cities">
+  <meta name="twitter:description" content="Explore 7 interactive water &amp; green-to-blue districts, live city plan map, and transformed water &amp; carbon footprint.">
+  <meta name="twitter:image" content="https://stemcycle-regen-city.cloud.run/assets/og-preview.jpg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="G2B ReGen 3D">
   <title>STEMCYCLE G2B ReGen · 3D City</title>
   <link rel="stylesheet" href="world.css">
   <link rel="stylesheet" href="audio-guide.css">
   <link rel="stylesheet" href="digital-gallery.css">
   <link rel="stylesheet" href="regen.css">
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
-  <link rel="icon" href="./assets/icon-192.png?v=10" type="image/png">
-  <link rel="apple-touch-icon" href="./assets/icon-192.png?v=10">
+  <link rel="icon" href="./assets/icon-192.png?v=11" sizes="192x192" type="image/png">
+  <link rel="icon" href="./assets/icon-512.png?v=11" sizes="512x512" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png?v=11">
   <link rel="manifest" href="./manifest.webmanifest">
   <script type="module" src="./pwa.mjs"></script>
 </head>
@@ -43,6 +64,7 @@
     </header>
 
     <aside id="routes" class="routes">
+      <div id="sidebar-lang-pills" class="rg-sidebar-lang" data-language-options role="group" aria-label="Language"></div>
       <div id="route-progress" class="rg-progress-box"></div>
       <div id="class-note-bar" class="rg-class-note-bar" hidden></div>
       <p class="eyebrow" id="route-title"></p>
@@ -83,6 +105,26 @@
       <div id="entry-auth-panel" class="rg-entry-form"></div>
     </section>
 
+    <div id="loading-splash" class="rg-loading-splash" hidden aria-live="polite">
+      <div class="rg-loading-card">
+        <img class="rg-loading-logo" src="assets/regen-selected-logo.png" alt="STEMCYCLE G2B ReGen logo">
+        <strong>STEMCYCLE G2B ReGen</strong>
+        <div class="rg-loading-bar"><i></i></div>
+        <p id="loading-splash-status">Loading 3D city…</p>
+      </div>
+    </div>
+
+    <div id="overview-brand-badge" class="rg-overview-brand" hidden>
+      <img class="rg-ov-logo" src="assets/regen-selected-logo.png" alt="STEMCYCLE G2B ReGen logo">
+      <img class="rg-ov-poster" src="assets/regen-selected-poster.jpg" alt="Selected Poster">
+      <div class="rg-ov-text">
+        <strong id="ov-badge-title">STEMCYCLE G2B ReGen</strong>
+        <small id="ov-badge-mode">Plan View</small>
+      </div>
+      <button type="button" id="ov-return-walk" class="rg-ov-walk-btn">🚶 Walk</button>
+    </div>
+
+    <aside id="world-live-minimap" class="rg-world-minimap" hidden aria-label="Live city plan minimap"></aside>
     <aside id="world-live-telemetry" class="rg-world-telemetry" hidden aria-label="Live carbon and water footprint telemetry"></aside>
     <nav id="route-stepper" class="rg-stepper" hidden aria-label="Step-by-step route"></nav>
     <div id="crosshair" hidden>+</div>
@@ -104,6 +146,9 @@
       <button id="walk-mode" class="active" type="button">Walk</button>
       <button id="tour-mode" type="button">Auto tour</button>
       <button id="overview-mode" type="button">Overview</button>
+      <button id="plan-mode" type="button">📐 Plan</button>
+      <button id="zoom-in-btn" type="button" aria-label="Zoom in">＋</button>
+      <button id="zoom-out-btn" type="button" aria-label="Zoom out">－</button>
       <button id="capture-btn" type="button">📸 Capture Step</button>
       <span></span>
       <button id="music-button" type="button" aria-pressed="false">♫ Music</button>
@@ -131,6 +176,6 @@
     </dialog>
   </div>
   <audio id="ambient" src="assets/ambient-nature.mp3" autoplay loop preload="auto"></audio>
-  <script type="module" src="regen.js?v=10.0-brand-guest-music-autostep"></script>
+  <script type="module" src="regen.js?v=11.0-og-minimap-pinch-mobile"></script>
 </body>
 </html>
